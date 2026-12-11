@@ -35,9 +35,9 @@ def parse_notification(msg):
     return {"sender":sender,"contract_id":int(match.group("contract")),"amount":amount,"reference":match.group("ref"),"paid_at":paid_at,"body":body[:4000]}
 
 async def process_unseen():
-    if not all([settings.imap_host,settings.imap_username,settings.imap_password,settings.allowed_senders]): return
+    if not all([settings.imap_host,settings.imap_username,settings.imap_password.get_secret_value(),settings.allowed_senders]): return
     def fetch_messages():
-        conn=imaplib.IMAP4_SSL(settings.imap_host,settings.imap_port); conn.login(settings.imap_username,settings.imap_password); conn.select(settings.imap_folder)
+        conn=imaplib.IMAP4_SSL(settings.imap_host,settings.imap_port); conn.login(settings.imap_username,settings.imap_password.get_secret_value()); conn.select(settings.imap_folder)
         _,data=conn.search(None,"UNSEEN"); result=[]
         for num in data[0].split():
             _,raw=conn.fetch(num,"(RFC822)"); result.append((num,raw[0][1]))

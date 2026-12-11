@@ -8,17 +8,44 @@ from app.dependencies import current_user, require_roles
 from app.models.entities import User, Role, Property, Contract, Payment, PaymentChannel, AlertRule, ChargeConcept, AuditEvent
 from app.schemas import UserCreate, PropertyCreate, ContractCreate, ChannelCreate, AlertRuleCreate
 from app.core.security import hash_password
+from app.services.resource_access import property_visibility_statement, contract_visibility_statement
 router=APIRouter(prefix="/api",tags=["Administración"])
 admin=require_roles(Role.SUPER_ADMIN,Role.ADMIN)
 @router.post("/users")
-async def create_user(data:UserCreate,db:AsyncSession=Depends(get_db),_:User=Depends(admin)):
-    if await db.scalar(select(User).where(User.email==data.email)): raise HTTPException(409,"El correo ya existe")
-    user=User(email=data.email,full_name=data.full_name,password_hash=hash_password(data.password),role=data.role,phone=data.phone); db.add(user); await db.commit(); await db.refresh(user); return {"id":user.id,"email":user.email}
+async def create_user(data:UserCreate,db:AsyncSession=Depends(get_db),actor:User=Depends(admin)):
+    if actor.role == Role.ADMIN and data.role not in (Role.OWNER, Role.TENANT):
+        raise HTTPException(403, "Un administrador solo puede crear propietarios e inquilinos")
+    normalized_email = str(data.email).strip().lower()
+    if await db.scalar(select(User).where(User.email==normalized_email)):
+        raise HTTPException(409,"El correo ya existe")
+    user=User(email=normalized_email,full_name=data.full_name.strip(),password_hash=hash_password(data.password),role=data.role,phone=data.phone)
+    db.add(user)
+    await db.flush()
+    db.add(AuditEvent(actor_id=actor.id,entity_type="user",entity_id=str(user.id),action="user.created",details={"email":normalized_email,"role":data.role.value}))
+    await db.commit()
+    await db.refresh(user)
+    return {"id":user.id,"email":user.email,"role":user.role.value}
+@router.get("/properties")
+async def list_properties(db:AsyncSession=Depends(get_db),user:User=Depends(current_user)):
+    rows=(await db.scalars(property_visibility_statement(user))).all()
+    return [{"id":p.id,"name":p.name,"address":p.address,"description":p.description,"photos":p.photos,"owner_id":p.owner_id} for p in rows]
+
+@router.get("/properties/{property_id}")
+async def get_property(property_id:int,db:AsyncSession=Depends(get_db),user:User=Depends(current_user)):
+    statement=property_visibility_statement(user).where(Property.id==property_id)
+    prop=await db.scalar(statement)
+    if prop is None: raise HTTPException(404,"Propiedad no encontrada")
+    return {"id":prop.id,"name":prop.name,"address":prop.address,"description":prop.description,"photos":prop.photos,"owner_id":prop.owner_id}
+
 @router.post("/properties")
-async def create_property(data:PropertyCreate,db:AsyncSession=Depends(get_db),_:User=Depends(admin)):
+async def create_property(data:PropertyCreate,db:AsyncSession=Depends(get_db),actor:User=Depends(admin)):
     owner=await db.get(User,data.owner_id)
-    if not owner or owner.role not in (Role.OWNER,Role.SUPER_ADMIN): raise HTTPException(400,"Propietario inválido")
-    obj=Property(**data.model_dump()); db.add(obj); await db.commit(); await db.refresh(obj); return {"id":obj.id,"name":obj.name,"photos":obj.photos}
+    if not owner or owner.role != Role.OWNER or not owner.is_active:
+        raise HTTPException(400,"El usuario asignado debe ser un propietario activo")
+    obj=Property(**data.model_dump()); db.add(obj); await db.flush()
+    db.add(AuditEvent(actor_id=actor.id,entity_type="property",entity_id=str(obj.id),action="property.created",details={"name":obj.name,"owner_id":owner.id}))
+    await db.commit(); await db.refresh(obj)
+    return {"id":obj.id,"name":obj.name,"photos":obj.photos}
 @router.post("/properties/{property_id}/photos")
 async def upload_photo(property_id:int,file:UploadFile=File(...),db:AsyncSession=Depends(get_db),_:User=Depends(admin)):
     prop=await db.get(Property,property_id)
@@ -30,10 +57,33 @@ async def upload_photo(property_id:int,file:UploadFile=File(...),db:AsyncSession
     ext={"image/jpeg":".jpg","image/png":".png","image/webp":".webp"}[file.content_type]
     path=folder/f"{len(prop.photos)+1}{ext}"; path.write_bytes(data)
     prop.photos=[*prop.photos,str(path)]; await db.commit(); return {"photos":prop.photos}
+@router.get("/contracts")
+async def list_contracts(db:AsyncSession=Depends(get_db),user:User=Depends(current_user)):
+    rows=(await db.scalars(contract_visibility_statement(user))).all()
+    return [{"id":c.id,"property_id":c.property_id,"tenant_id":c.tenant_id,"start_date":c.start_date.isoformat(),"end_date":c.end_date.isoformat(),"rent_amount":str(c.rent_amount),"payment_day":c.payment_day,"grace_days":c.grace_days,"late_fee_enabled":c.late_fee_enabled,"late_fee_type":c.late_fee_type,"late_fee_value":str(c.late_fee_value),"active":c.active} for c in rows]
+
+@router.get("/contracts/{contract_id}")
+async def get_contract(contract_id:int,db:AsyncSession=Depends(get_db),user:User=Depends(current_user)):
+    statement=contract_visibility_statement(user).where(Contract.id==contract_id)
+    contract=await db.scalar(statement)
+    if contract is None: raise HTTPException(404,"Contrato no encontrado")
+    return {"id":contract.id,"property_id":contract.property_id,"tenant_id":contract.tenant_id,"start_date":contract.start_date.isoformat(),"end_date":contract.end_date.isoformat(),"rent_amount":str(contract.rent_amount),"payment_day":contract.payment_day,"grace_days":contract.grace_days,"late_fee_enabled":contract.late_fee_enabled,"late_fee_type":contract.late_fee_type,"late_fee_value":str(contract.late_fee_value),"active":contract.active}
+
 @router.post("/contracts")
-async def create_contract(data:ContractCreate,db:AsyncSession=Depends(get_db),_:User=Depends(admin)):
+async def create_contract(data:ContractCreate,db:AsyncSession=Depends(get_db),actor:User=Depends(admin)):
     if data.end_date<=data.start_date: raise HTTPException(400,"La fecha de vencimiento debe ser posterior al inicio")
-    obj=Contract(**data.model_dump()); db.add(obj); await db.commit(); await db.refresh(obj); return {"id":obj.id}
+    prop=await db.get(Property,data.property_id)
+    tenant=await db.get(User,data.tenant_id)
+    if prop is None: raise HTTPException(404,"Propiedad no encontrada")
+    if tenant is None or tenant.role != Role.TENANT or not tenant.is_active:
+        raise HTTPException(400,"El usuario asignado debe ser un inquilino activo")
+    if data.late_fee_type not in {"fixed", "percent"}:
+        raise HTTPException(422,"El tipo de mora debe ser fixed o percent")
+    if data.grace_days < 0 or data.late_fee_value < 0:
+        raise HTTPException(422,"Los parámetros de mora no pueden ser negativos")
+    obj=Contract(**data.model_dump()); db.add(obj); await db.flush()
+    db.add(AuditEvent(actor_id=actor.id,entity_type="contract",entity_id=str(obj.id),action="contract.created",details={"property_id":prop.id,"tenant_id":tenant.id}))
+    await db.commit(); await db.refresh(obj); return {"id":obj.id}
 @router.post("/payment-channels")
 async def create_channel(data:ChannelCreate,db:AsyncSession=Depends(get_db),_:User=Depends(admin)):
     obj=PaymentChannel(**data.model_dump()); db.add(obj); await db.commit(); return {"ok":True}

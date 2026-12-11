@@ -1,12 +1,94 @@
 from datetime import date, datetime
 from decimal import Decimal
-from pydantic import BaseModel, EmailStr, Field, ConfigDict
+from pydantic import BaseModel, EmailStr, Field, ConfigDict, field_validator, model_validator
 from app.models.entities import Role
-class LoginIn(BaseModel): email: EmailStr; password: str
-class TokenOut(BaseModel): access_token: str; token_type: str="bearer"
-class UserCreate(BaseModel): email: EmailStr; full_name: str; password: str=Field(min_length=12); role: Role; phone: str|None=None
-class PropertyCreate(BaseModel): name: str; address: str; owner_id: int; description: str|None=None
-class ContractCreate(BaseModel): property_id: int; tenant_id: int; start_date: date; end_date: date; rent_amount: Decimal=Field(gt=0); payment_day: int=Field(ge=1,le=28); grace_days: int=0; late_fee_enabled: bool=False; late_fee_type: str="fixed"; late_fee_value: Decimal=0
-class PaymentCreate(BaseModel): contract_id: int; amount: Decimal=Field(gt=0); paid_at: datetime; reference: str
-class ChannelCreate(BaseModel): name: str; instructions: str; image_path: str|None=None
-class AlertRuleCreate(BaseModel): name: str; days_offset: int; repeat_every_days: int=0; channels: list[str]=["in_app"]
+
+
+class LoginIn(BaseModel):
+    email: EmailStr
+    password: str = Field(min_length=1, max_length=128)
+
+    @field_validator("email")
+    @classmethod
+    def normalize_email(cls, value):
+        return str(value).strip().lower()
+
+
+class TokenOut(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+
+
+class UserCreate(BaseModel):
+    email: EmailStr
+    full_name: str = Field(min_length=2, max_length=160)
+    password: str = Field(min_length=12, max_length=72)
+    role: Role
+    phone: str | None = Field(default=None, max_length=40)
+
+    @field_validator("email")
+    @classmethod
+    def normalize_email(cls, value):
+        return str(value).strip().lower()
+
+    @field_validator("full_name")
+    @classmethod
+    def normalize_name(cls, value):
+        return value.strip()
+
+
+class PropertyCreate(BaseModel):
+    name: str = Field(min_length=2, max_length=160)
+    address: str = Field(min_length=5, max_length=300)
+    owner_id: int = Field(gt=0)
+    description: str | None = None
+
+
+class ContractCreate(BaseModel):
+    property_id: int = Field(gt=0)
+    tenant_id: int = Field(gt=0)
+    start_date: date
+    end_date: date
+    rent_amount: Decimal = Field(gt=0, max_digits=14, decimal_places=2)
+    payment_day: int = Field(ge=1, le=28)
+    grace_days: int = Field(default=0, ge=0, le=90)
+    late_fee_enabled: bool = False
+    late_fee_type: str = "fixed"
+    late_fee_value: Decimal = Field(default=Decimal("0"), ge=0, max_digits=12, decimal_places=2)
+
+    @model_validator(mode="after")
+    def validate_dates_and_late_fee(self):
+        if self.end_date <= self.start_date:
+            raise ValueError("La fecha de vencimiento debe ser posterior al inicio")
+        if self.late_fee_type not in {"fixed", "percent"}:
+            raise ValueError("late_fee_type debe ser fixed o percent")
+        if self.late_fee_enabled and self.late_fee_value <= 0:
+            raise ValueError("La mora habilitada requiere un valor mayor que cero")
+        return self
+
+
+class PaymentCreate(BaseModel):
+    contract_id: int = Field(gt=0)
+    amount: Decimal = Field(gt=0, max_digits=14, decimal_places=2)
+    paid_at: datetime
+    reference: str = Field(min_length=1, max_length=160)
+
+    @field_validator("paid_at")
+    @classmethod
+    def require_timezone(cls, value):
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("paid_at debe incluir zona horaria")
+        return value
+
+
+class ChannelCreate(BaseModel):
+    name: str = Field(min_length=2, max_length=100)
+    instructions: str = Field(min_length=2)
+    image_path: str | None = Field(default=None, max_length=500)
+
+
+class AlertRuleCreate(BaseModel):
+    name: str = Field(min_length=2, max_length=120)
+    days_offset: int = Field(ge=-90, le=365)
+    repeat_every_days: int = Field(default=0, ge=0, le=365)
+    channels: list[str] = Field(default_factory=lambda: ["in_app"], min_length=1)

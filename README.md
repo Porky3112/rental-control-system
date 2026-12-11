@@ -23,14 +23,14 @@ Set-ExecutionPolicy -Scope Process Bypass
 .\scripts\windows-setup.ps1
 docker compose up -d db
 notepad .env
-.\.venv\Scriptslembic.exe revision --autogenerate -m "initial"
-.\.venv\Scriptslembic.exe upgrade head
+.\.venv\Scripts\alembic.exe revision --autogenerate -m "initial"
+.\.venv\Scripts\alembic.exe upgrade head
 .\scripts\windows-run.ps1
 ```
 
 Abrir `http://127.0.0.1:8000`. Usuario inicial definido en `.env` (`BOOTSTRAP_ADMIN_EMAIL` y `BOOTSTRAP_ADMIN_PASSWORD`). Cambiar la contraseña y `SECRET_KEY` antes de usar datos reales.
 
-> Para desarrollo rápido el arranque crea tablas con SQLAlchemy si aún no existen. En producción, usa exclusivamente Alembic para evolucionar el esquema; deshabilita `create_all` del lifespan después de generar y revisar la migración inicial.
+> El arranque de la aplicación no crea ni modifica tablas. Alembic es el único responsable del esquema. Después de iniciar PostgreSQL, ejecuta `alembic upgrade head` antes de iniciar Uvicorn. La aplicación comprueba la conexión y crea el superadministrador inicial si no existe.
 
 ## 2. Ubuntu
 
@@ -47,7 +47,7 @@ El archivo `deploy/ubuntu-install.sh` instala paquetes y configura los esqueleto
 ## 3. Migraciones y pruebas
 
 ```bash
-alembic revision --autogenerate -m "initial"
+alembic current
 alembic upgrade head
 pytest -q
 ```
@@ -83,7 +83,16 @@ Es solo un adaptador de referencia: reemplazar el parser por uno específico de 
 
 El recibo se genera en PDF al crear el pago. El almacenamiento local funciona para una sola instancia; para alta disponibilidad usar almacenamiento de objetos privado y copias de seguridad. El envío de PDF por email/WhatsApp queda preparado por configuración, pero requiere conectar un proveedor real (SMTP o API WhatsApp oficial/Baileys autoalojado). Baileys no es una API oficial de WhatsApp y puede implicar restricciones operativas/terminación de sesión; validar términos y riesgos antes de producción.
 
-## 6. Pendientes antes de producción
+## 6. Arquitectura y seguridad de la Fase 1
+
+- El esquema se administra exclusivamente con Alembic; el lifespan no ejecuta `metadata.create_all`.
+- Los JWT identifican al usuario por ID y el rol/estado se consulta nuevamente en PostgreSQL en cada petición.
+- En producción se exige una clave JWT propia de al menos 32 caracteres y una contraseña de bootstrap distinta de la predeterminada.
+- Un administrador no puede crear superadministradores ni otros administradores. La asignación de propietario e inquilino se valida por rol.
+- Los listados de pagos para propietarios se limitan a sus propiedades y no exponen el cuerpo bruto de notificaciones.
+- Los importes, fechas, correos y parámetros de mora se validan en los esquemas de entrada.
+
+## 7. Pendientes antes de producción
 
 - Adaptadores concretos de correo bancario por banco y pruebas de conciliación reales.
 - CRUD completo de usuarios, propietarios, contratos, conceptos, reglas y configuración global.

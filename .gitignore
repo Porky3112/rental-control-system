@@ -1,4 +1,4 @@
- .venv/
+.venv/
 venv/
 .env
 __pycache__/
@@ -7,3 +7,6 @@ __pycache__/
 storage/*
 !storage/.gitkeep
 *.pyc
+.venv_incompleto_20261210/
+*.egg-info/
+pyproject.toml.bak
