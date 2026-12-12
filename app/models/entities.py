@@ -41,6 +41,8 @@ class Contract(Base):
     late_fee_type: Mapped[str]=mapped_column(String(12), default="fixed")
     late_fee_value: Mapped[Decimal]=mapped_column(Numeric(12,2), default=0)
     active: Mapped[bool]=mapped_column(Boolean, default=True)
+    terminated_at: Mapped[datetime|None]=mapped_column(DateTime(timezone=True), nullable=True)
+    termination_reason: Mapped[str|None]=mapped_column(Text, nullable=True)
     property: Mapped[Property]=relationship()
 class ChargeConcept(Base):
     __tablename__="charge_concepts"

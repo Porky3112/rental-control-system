@@ -94,6 +94,43 @@ class ContractCreate(BaseModel):
         return self
 
 
+class ContractUpdate(BaseModel):
+    start_date: date | None = None
+    end_date: date | None = None
+    rent_amount: Decimal | None = Field(default=None, gt=0, max_digits=14, decimal_places=2)
+    payment_day: int | None = Field(default=None, ge=1, le=28)
+    grace_days: int | None = Field(default=None, ge=0, le=90)
+    late_fee_enabled: bool | None = None
+    late_fee_type: str | None = None
+    late_fee_value: Decimal | None = Field(default=None, ge=0, max_digits=12, decimal_places=2)
+
+    @model_validator(mode="after")
+    def validate_update_fields(self):
+        if not self.model_fields_set:
+            raise ValueError("Debe indicar al menos un campo para actualizar")
+        for field in self.model_fields_set:
+            if getattr(self, field) is None:
+                raise ValueError(f"{field} no puede ser nulo")
+        if self.late_fee_type is not None and self.late_fee_type not in {"fixed", "percent"}:
+            raise ValueError("late_fee_type debe ser fixed o percent")
+        return self
+
+
+class ContractTermination(BaseModel):
+    reason: str = Field(min_length=5, max_length=1000)
+
+    @field_validator("reason")
+    @classmethod
+    def normalize_reason(cls, value):
+        return value.strip()
+
+    @model_validator(mode="after")
+    def validate_reason(self):
+        if len(self.reason) < 5:
+            raise ValueError("El motivo de terminación debe contener al menos 5 caracteres")
+        return self
+
+
 class PaymentCreate(BaseModel):
     contract_id: int = Field(gt=0)
     amount: Decimal = Field(gt=0, max_digits=14, decimal_places=2)
