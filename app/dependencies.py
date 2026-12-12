@@ -15,14 +15,26 @@ async def current_user(
 ) -> User:
     subject = decode_token(token)
     if not subject:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Sesión inválida o vencida", headers={"WWW-Authenticate": "Bearer"})
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Sesión inválida o vencida",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
     try:
         user_id = int(subject)
     except (TypeError, ValueError):
-        raise HTTPException(status_code=401, detail="Sesión inválida o vencida", headers={"WWW-Authenticate": "Bearer"})
+        raise HTTPException(
+            status_code=401,
+            detail="Sesión inválida o vencida",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
     user = await db.scalar(select(User).where(User.id == user_id, User.is_active.is_(True)))
     if user is None:
-        raise HTTPException(status_code=401, detail="Usuario no disponible", headers={"WWW-Authenticate": "Bearer"})
+        raise HTTPException(
+            status_code=401,
+            detail="Usuario no disponible",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
     return user
 
 

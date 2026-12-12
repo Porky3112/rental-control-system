@@ -1,13 +1,17 @@
 from datetime import datetime, timezone
+from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import FileResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
-from app.dependencies import require_roles
+from app.dependencies import current_user, require_roles
 from app.models.entities import AuditEvent, Contract, Property, Role, User
 from app.schemas import ContractTermination, ContractUpdate
+from app.services.contract_documents import generate_contract_document, resolve_contract_document
+from app.services.resource_access import contract_visibility_statement
 
 router = APIRouter(prefix="/api", tags=["Contratos"])
 admin = require_roles(Role.SUPER_ADMIN, Role.ADMIN)
@@ -24,6 +28,24 @@ def _contract_snapshot(contract: Contract) -> dict:
         "late_fee_type": contract.late_fee_type,
         "late_fee_value": str(contract.late_fee_value),
     }
+
+
+@router.get("/contracts/{contract_id}/document")
+async def download_contract_document(
+    contract_id: int,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
+):
+    statement = contract_visibility_statement(user).where(Contract.id == contract_id)
+    contract = await db.scalar(statement)
+    if contract is None or not contract.document_path:
+        raise HTTPException(404, "Documento del contrato no disponible")
+    document_path = resolve_contract_document(contract.document_path)
+    return FileResponse(
+        document_path,
+        media_type="application/pdf",
+        filename=f"contrato-{contract.id:08d}.pdf",
+    )
 
 
 @router.put("/contracts/{contract_id}")
@@ -56,18 +78,55 @@ async def update_contract(
         setattr(contract, field, value)
     after = _contract_snapshot(contract)
 
-    db.add(
-        AuditEvent(
-            actor_id=actor.id,
-            entity_type="contract",
-            entity_id=str(contract.id),
-            action="contract.updated",
-            details={"before": before, "after": after},
+    new_document_path = None
+    try:
+        # A revised contract receives a new immutable PDF version. The previous
+        # file remains stored; only the current document pointer is updated.
+        if contract.document_path:
+            property_row = await db.get(Property, contract.property_id)
+            tenant = await db.get(User, contract.tenant_id)
+            owner = await db.get(User, property_row.owner_id) if property_row else None
+            if property_row is None or tenant is None or owner is None:
+                raise HTTPException(409, "No fue posible reconstruir los datos del contrato")
+            new_document_path = generate_contract_document(contract, property_row, owner, tenant)
+            previous_document_path = contract.document_path
+            contract.document_path = new_document_path
+            contract.document_generated_at = datetime.now(timezone.utc)
+            db.add(AuditEvent(
+                actor_id=actor.id,
+                entity_type="contract",
+                entity_id=str(contract.id),
+                action="contract.document_regenerated",
+                details={
+                    "previous_document_path": previous_document_path,
+                    "document_path": new_document_path,
+                },
+            ))
+
+        db.add(
+            AuditEvent(
+                actor_id=actor.id,
+                entity_type="contract",
+                entity_id=str(contract.id),
+                action="contract.updated",
+                details={"before": before, "after": after},
+            )
         )
-    )
-    await db.commit()
+        await db.commit()
+    except Exception:
+        await db.rollback()
+        if new_document_path:
+            Path(new_document_path).unlink(missing_ok=True)
+        raise
+
     await db.refresh(contract)
-    return {"id": contract.id, **after, "active": contract.active}
+    return {
+        "id": contract.id,
+        **after,
+        "active": contract.active,
+        "document_available": bool(contract.document_path),
+        "document_generated_at": contract.document_generated_at.isoformat() if contract.document_generated_at else None,
+    }
 
 
 @router.post("/contracts/{contract_id}/terminate")

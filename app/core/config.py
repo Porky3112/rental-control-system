@@ -12,6 +12,7 @@ class Settings(BaseSettings):
     access_token_minutes: int = Field(default=60, ge=5, le=1440)
     upload_dir: str = "storage/uploads"
     receipt_dir: str = "storage/receipts"
+    contract_dir: str = "storage/contracts"
     public_base_url: str = "http://127.0.0.1:8000"
     bootstrap_admin_email: str = "admin@example.com"
     bootstrap_admin_password: SecretStr = SecretStr("ChangeThisPassword123!")

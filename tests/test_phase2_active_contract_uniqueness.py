@@ -16,9 +16,10 @@ from app.schemas import ContractCreate
 
 
 class FakeSession:
-    def __init__(self, property_row, tenant, active_contract=None):
+    def __init__(self, property_row, tenant, owner, active_contract=None):
         self.property_row = property_row
         self.tenant = tenant
+        self.owner = owner
         self.active_contract = active_contract
         self.scalar_calls = []
         self.added = []
@@ -37,8 +38,11 @@ class FakeSession:
 
     async def get(self, model, identity):
         assert model is User
-        assert identity == self.tenant.id
-        return self.tenant
+        if identity == self.tenant.id:
+            return self.tenant
+        if identity == self.owner.id:
+            return self.owner
+        raise AssertionError("Usuario inesperado")
 
     def add(self, value):
         self.added.append(value)
@@ -71,16 +75,22 @@ def payload():
 
 
 def actors():
-    prop = SimpleNamespace(id=4, is_active=True)
-    tenant = SimpleNamespace(id=8, role=Role.TENANT, is_active=True)
+    prop = SimpleNamespace(id=4, owner_id=5, is_active=True, name="Apartamento 401", address="Calle 10 # 20-30")
+    tenant = SimpleNamespace(id=8, role=Role.TENANT, is_active=True, full_name="Inquilino Prueba", email="tenant@example.com", phone="3001234567")
+    owner = SimpleNamespace(id=5, role=Role.OWNER, is_active=True, full_name="Propietario Prueba", email="owner@example.com", phone="3007654321")
     actor = SimpleNamespace(id=2)
-    return prop, tenant, actor
+    return prop, tenant, owner, actor
 
 
 @pytest.mark.anyio
-async def test_contract_creation_locks_property_and_succeeds_when_no_active_contract():
-    prop, tenant, actor = actors()
-    db = FakeSession(prop, tenant)
+async def test_contract_creation_locks_property_and_succeeds_with_mandatory_pdf(monkeypatch, tmp_path):
+    from app.routers import admin
+
+    prop, tenant, owner, actor = actors()
+    db = FakeSession(prop, tenant, owner)
+    document = tmp_path / "contract.pdf"
+    document.write_bytes(b"%PDF-test")
+    monkeypatch.setattr(admin, "generate_contract_document", lambda *args: str(document))
 
     result = await create_contract(payload(), db, actor)
 
@@ -88,19 +98,40 @@ async def test_contract_creation_locks_property_and_succeeds_when_no_active_cont
     assert db.committed is True
     assert db.rolled_back is False
     assert db.flush_count == 1
-    assert any(isinstance(item, Contract) for item in db.added)
-    assert any(
-        isinstance(item, AuditEvent) and item.action == "contract.created"
-        for item in db.added
-    )
+    contract = next(item for item in db.added if isinstance(item, Contract))
+    assert contract.document_path == str(document)
+    assert contract.document_generated_at is not None
+    actions = [item.action for item in db.added if isinstance(item, AuditEvent)]
+    assert "contract.created" in actions
+    assert "contract.document_generated" in actions
     lock_sql = str(db.scalar_calls[0].compile(dialect=postgresql.dialect()))
     assert "FOR UPDATE" in lock_sql
 
 
 @pytest.mark.anyio
-async def test_contract_creation_rejects_existing_active_contract_with_conflict():
-    prop, tenant, actor = actors()
-    db = FakeSession(prop, tenant, active_contract=77)
+async def test_contract_creation_rolls_back_if_pdf_generation_fails(monkeypatch):
+    from app.routers import admin
+
+    prop, tenant, owner, actor = actors()
+    db = FakeSession(prop, tenant, owner)
+
+    def fail_generation(*args):
+        raise RuntimeError("PDF generation failed")
+
+    monkeypatch.setattr(admin, "generate_contract_document", fail_generation)
+    with pytest.raises(RuntimeError, match="PDF generation failed"):
+        await create_contract(payload(), db, actor)
+
+    assert db.rolled_back is True
+    assert db.committed is False
+
+
+@pytest.mark.anyio
+async def test_contract_creation_rejects_existing_active_contract_with_conflict(monkeypatch):
+    from app.routers import admin
+
+    prop, tenant, owner, actor = actors()
+    db = FakeSession(prop, tenant, owner, active_contract=77)
 
     with pytest.raises(HTTPException) as error:
         await create_contract(payload(), db, actor)
@@ -114,9 +145,9 @@ async def test_contract_creation_rejects_existing_active_contract_with_conflict(
 
 @pytest.mark.anyio
 async def test_contract_creation_rejects_inactive_property_before_checking_tenant():
-    prop, tenant, actor = actors()
+    prop, tenant, owner, actor = actors()
     prop.is_active = False
-    db = FakeSession(prop, tenant)
+    db = FakeSession(prop, tenant, owner)
 
     with pytest.raises(HTTPException) as error:
         await create_contract(payload(), db, actor)

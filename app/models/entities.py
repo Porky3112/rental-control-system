@@ -43,6 +43,8 @@ class Contract(Base):
     active: Mapped[bool]=mapped_column(Boolean, default=True)
     terminated_at: Mapped[datetime|None]=mapped_column(DateTime(timezone=True), nullable=True)
     termination_reason: Mapped[str|None]=mapped_column(Text, nullable=True)
+    document_path: Mapped[str|None]=mapped_column(String(500), nullable=True)
+    document_generated_at: Mapped[datetime|None]=mapped_column(DateTime(timezone=True), nullable=True)
     property: Mapped[Property]=relationship()
 class ChargeConcept(Base):
     __tablename__="charge_concepts"

@@ -20,6 +20,7 @@ async def lifespan(app: FastAPI):
     # never create or alter tables implicitly during startup.
     Path(settings.upload_dir).mkdir(parents=True, exist_ok=True)
     Path(settings.receipt_dir).mkdir(parents=True, exist_ok=True)
+    Path(settings.contract_dir).mkdir(parents=True, exist_ok=True)
 
     async with engine.connect() as connection:
         await connection.execute(text("SELECT 1"))

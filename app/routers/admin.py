@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
 
@@ -18,6 +19,7 @@ from app.services.property_photos import (
     resolve_registered_photo,
     store_property_photo,
 )
+from app.services.contract_documents import generate_contract_document
 
 router=APIRouter(prefix="/api",tags=["Administración"])
 admin=require_roles(Role.SUPER_ADMIN,Role.ADMIN)
@@ -254,33 +256,33 @@ async def delete_property_photo(
 @router.get("/contracts")
 async def list_contracts(db:AsyncSession=Depends(get_db),user:User=Depends(current_user)):
     rows=(await db.scalars(contract_visibility_statement(user))).all()
-    return [{"id":c.id,"property_id":c.property_id,"tenant_id":c.tenant_id,"start_date":c.start_date.isoformat(),"end_date":c.end_date.isoformat(),"rent_amount":str(c.rent_amount),"payment_day":c.payment_day,"grace_days":c.grace_days,"late_fee_enabled":c.late_fee_enabled,"late_fee_type":c.late_fee_type,"late_fee_value":str(c.late_fee_value),"active":c.active} for c in rows]
+    return [{"id":c.id,"property_id":c.property_id,"tenant_id":c.tenant_id,"start_date":c.start_date.isoformat(),"end_date":c.end_date.isoformat(),"rent_amount":str(c.rent_amount),"payment_day":c.payment_day,"grace_days":c.grace_days,"late_fee_enabled":c.late_fee_enabled,"late_fee_type":c.late_fee_type,"late_fee_value":str(c.late_fee_value),"active":c.active,"document_available":bool(c.document_path)} for c in rows]
 
 @router.get("/contracts/{contract_id}")
 async def get_contract(contract_id:int,db:AsyncSession=Depends(get_db),user:User=Depends(current_user)):
     statement=contract_visibility_statement(user).where(Contract.id==contract_id)
     contract=await db.scalar(statement)
     if contract is None: raise HTTPException(404,"Contrato no encontrado")
-    return {"id":contract.id,"property_id":contract.property_id,"tenant_id":contract.tenant_id,"start_date":contract.start_date.isoformat(),"end_date":contract.end_date.isoformat(),"rent_amount":str(contract.rent_amount),"payment_day":contract.payment_day,"grace_days":contract.grace_days,"late_fee_enabled":contract.late_fee_enabled,"late_fee_type":contract.late_fee_type,"late_fee_value":str(contract.late_fee_value),"active":contract.active}
+    return {"id":contract.id,"property_id":contract.property_id,"tenant_id":contract.tenant_id,"start_date":contract.start_date.isoformat(),"end_date":contract.end_date.isoformat(),"rent_amount":str(contract.rent_amount),"payment_day":contract.payment_day,"grace_days":contract.grace_days,"late_fee_enabled":contract.late_fee_enabled,"late_fee_type":contract.late_fee_type,"late_fee_value":str(contract.late_fee_value),"active":contract.active,"document_available":bool(contract.document_path),"document_generated_at":contract.document_generated_at.isoformat() if contract.document_generated_at else None}
 
 @router.post("/contracts")
 async def create_contract(data:ContractCreate,db:AsyncSession=Depends(get_db),actor:User=Depends(admin)):
-    if data.end_date<=data.start_date: raise HTTPException(400,"La fecha de vencimiento debe ser posterior al inicio")
+    if data.end_date<=data.start_date: raise HTTPException(400, "La fecha de vencimiento debe ser posterior al inicio")
 
     # Lock the property row so concurrent requests for the same property are serialized.
     prop=await db.scalar(
         select(Property).where(Property.id==data.property_id).with_for_update()
     )
-    if prop is None: raise HTTPException(404,"Propiedad no encontrada")
-    if not prop.is_active: raise HTTPException(409,"No se pueden crear contratos para una propiedad inactiva")
+    if prop is None: raise HTTPException(404, "Propiedad no encontrada")
+    if not prop.is_active: raise HTTPException(409, "No se pueden crear contratos para una propiedad inactiva")
 
     tenant=await db.get(User,data.tenant_id)
     if tenant is None or tenant.role != Role.TENANT or not tenant.is_active:
-        raise HTTPException(400,"El usuario asignado debe ser un inquilino activo")
+        raise HTTPException(400, "El usuario asignado debe ser un inquilino activo")
     if data.late_fee_type not in {"fixed", "percent"}:
-        raise HTTPException(422,"El tipo de mora debe ser fixed o percent")
+        raise HTTPException(422, "El tipo de mora debe ser fixed o percent")
     if data.grace_days < 0 or data.late_fee_value < 0:
-        raise HTTPException(422,"Los parámetros de mora no pueden ser negativos")
+        raise HTTPException(422, "Los parámetros de mora no pueden ser negativos")
 
     active_contract=await db.scalar(
         select(Contract.id).where(
@@ -289,23 +291,56 @@ async def create_contract(data:ContractCreate,db:AsyncSession=Depends(get_db),ac
         ).limit(1)
     )
     if active_contract is not None:
-        raise HTTPException(409,"La propiedad ya tiene un contrato activo. Termine el contrato vigente antes de crear otro.")
+        raise HTTPException(409, "La propiedad ya tiene un contrato activo. Termine el contrato vigente antes de crear otro.")
 
-    obj=Contract(**data.model_dump()); db.add(obj)
+    obj=Contract(**data.model_dump())
+    db.add(obj)
+    document_path = None
     try:
         await db.flush()
-        db.add(AuditEvent(actor_id=actor.id,entity_type="contract",entity_id=str(obj.id),action="contract.created",details={"property_id":prop.id,"tenant_id":tenant.id}))
+        owner=await db.get(User,prop.owner_id)
+        if owner is None:
+            raise HTTPException(409, "No fue posible identificar al propietario del inmueble")
+
+        # The PDF is created before commit. If rendering or persistence fails,
+        # the contract transaction is rolled back and no contract is formalized.
+        document_path=generate_contract_document(obj,prop,owner,tenant)
+        obj.document_path=document_path
+        obj.document_generated_at=datetime.now(timezone.utc)
+
+        db.add(AuditEvent(
+            actor_id=actor.id,
+            entity_type="contract",
+            entity_id=str(obj.id),
+            action="contract.created",
+            details={"property_id":prop.id,"tenant_id":tenant.id},
+        ))
+        db.add(AuditEvent(
+            actor_id=actor.id,
+            entity_type="contract",
+            entity_id=str(obj.id),
+            action="contract.document_generated",
+            details={"document_path":document_path},
+        ))
         await db.commit()
     except IntegrityError as exc:
         await db.rollback()
+        if document_path:
+            Path(document_path).unlink(missing_ok=True)
         constraint_name=(
             getattr(getattr(exc.orig,"diag",None),"constraint_name",None)
             or getattr(exc.orig,"constraint_name",None)
             or getattr(getattr(exc.orig,"__cause__",None),"constraint_name",None)
         )
         if constraint_name=="uq_contracts_one_active_per_property":
-            raise HTTPException(409,"La propiedad ya tiene un contrato activo. Termine el contrato vigente antes de crear otro.") from exc
+            raise HTTPException(409, "La propiedad ya tiene un contrato activo. Termine el contrato vigente antes de crear otro.") from exc
         raise
+    except Exception:
+        await db.rollback()
+        if document_path:
+            Path(document_path).unlink(missing_ok=True)
+        raise
+
     await db.refresh(obj)
     return {"id":obj.id}
 
