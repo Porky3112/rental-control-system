@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
 from fastapi.responses import FileResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func
+from sqlalchemy.exc import IntegrityError
 from app.core.database import get_db
 from app.core.config import settings
 from app.dependencies import current_user, require_roles
@@ -265,19 +266,48 @@ async def get_contract(contract_id:int,db:AsyncSession=Depends(get_db),user:User
 @router.post("/contracts")
 async def create_contract(data:ContractCreate,db:AsyncSession=Depends(get_db),actor:User=Depends(admin)):
     if data.end_date<=data.start_date: raise HTTPException(400,"La fecha de vencimiento debe ser posterior al inicio")
-    prop=await db.get(Property,data.property_id)
-    tenant=await db.get(User,data.tenant_id)
+
+    # Lock the property row so concurrent requests for the same property are serialized.
+    prop=await db.scalar(
+        select(Property).where(Property.id==data.property_id).with_for_update()
+    )
     if prop is None: raise HTTPException(404,"Propiedad no encontrada")
     if not prop.is_active: raise HTTPException(409,"No se pueden crear contratos para una propiedad inactiva")
+
+    tenant=await db.get(User,data.tenant_id)
     if tenant is None or tenant.role != Role.TENANT or not tenant.is_active:
         raise HTTPException(400,"El usuario asignado debe ser un inquilino activo")
     if data.late_fee_type not in {"fixed", "percent"}:
         raise HTTPException(422,"El tipo de mora debe ser fixed o percent")
     if data.grace_days < 0 or data.late_fee_value < 0:
         raise HTTPException(422,"Los parámetros de mora no pueden ser negativos")
-    obj=Contract(**data.model_dump()); db.add(obj); await db.flush()
-    db.add(AuditEvent(actor_id=actor.id,entity_type="contract",entity_id=str(obj.id),action="contract.created",details={"property_id":prop.id,"tenant_id":tenant.id}))
-    await db.commit(); await db.refresh(obj); return {"id":obj.id}
+
+    active_contract=await db.scalar(
+        select(Contract.id).where(
+            Contract.property_id==data.property_id,
+            Contract.active.is_(True),
+        ).limit(1)
+    )
+    if active_contract is not None:
+        raise HTTPException(409,"La propiedad ya tiene un contrato activo. Termine el contrato vigente antes de crear otro.")
+
+    obj=Contract(**data.model_dump()); db.add(obj)
+    try:
+        await db.flush()
+        db.add(AuditEvent(actor_id=actor.id,entity_type="contract",entity_id=str(obj.id),action="contract.created",details={"property_id":prop.id,"tenant_id":tenant.id}))
+        await db.commit()
+    except IntegrityError as exc:
+        await db.rollback()
+        constraint_name=(
+            getattr(getattr(exc.orig,"diag",None),"constraint_name",None)
+            or getattr(exc.orig,"constraint_name",None)
+            or getattr(getattr(exc.orig,"__cause__",None),"constraint_name",None)
+        )
+        if constraint_name=="uq_contracts_one_active_per_property":
+            raise HTTPException(409,"La propiedad ya tiene un contrato activo. Termine el contrato vigente antes de crear otro.") from exc
+        raise
+    await db.refresh(obj)
+    return {"id":obj.id}
 
 @router.post("/payment-channels")
 async def create_channel(data:ChannelCreate,db:AsyncSession=Depends(get_db),_:User=Depends(admin)):
