@@ -6,7 +6,7 @@ from app.core.database import get_db
 from app.core.config import settings
 from app.dependencies import current_user, require_roles
 from app.models.entities import User, Role, Property, Contract, Payment, PaymentChannel, AlertRule, ChargeConcept, AuditEvent
-from app.schemas import UserCreate, PropertyCreate, ContractCreate, ChannelCreate, AlertRuleCreate
+from app.schemas import UserCreate, PropertyCreate, PropertyUpdate, ContractCreate, ChannelCreate, AlertRuleCreate, PropertyStatusUpdate
 from app.core.security import hash_password
 from app.services.resource_access import property_visibility_statement, contract_visibility_statement
 router=APIRouter(prefix="/api",tags=["Administración"])
@@ -28,14 +28,14 @@ async def create_user(data:UserCreate,db:AsyncSession=Depends(get_db),actor:User
 @router.get("/properties")
 async def list_properties(db:AsyncSession=Depends(get_db),user:User=Depends(current_user)):
     rows=(await db.scalars(property_visibility_statement(user))).all()
-    return [{"id":p.id,"name":p.name,"address":p.address,"description":p.description,"photos":p.photos,"owner_id":p.owner_id} for p in rows]
+    return [{"id":p.id,"name":p.name,"address":p.address,"description":p.description,"photos":p.photos,"owner_id":p.owner_id,"is_active":p.is_active} for p in rows]
 
 @router.get("/properties/{property_id}")
 async def get_property(property_id:int,db:AsyncSession=Depends(get_db),user:User=Depends(current_user)):
     statement=property_visibility_statement(user).where(Property.id==property_id)
     prop=await db.scalar(statement)
     if prop is None: raise HTTPException(404,"Propiedad no encontrada")
-    return {"id":prop.id,"name":prop.name,"address":prop.address,"description":prop.description,"photos":prop.photos,"owner_id":prop.owner_id}
+    return {"id":prop.id,"name":prop.name,"address":prop.address,"description":prop.description,"photos":prop.photos,"owner_id":prop.owner_id,"is_active":prop.is_active}
 
 @router.post("/properties")
 async def create_property(data:PropertyCreate,db:AsyncSession=Depends(get_db),actor:User=Depends(admin)):
@@ -45,7 +45,89 @@ async def create_property(data:PropertyCreate,db:AsyncSession=Depends(get_db),ac
     obj=Property(**data.model_dump()); db.add(obj); await db.flush()
     db.add(AuditEvent(actor_id=actor.id,entity_type="property",entity_id=str(obj.id),action="property.created",details={"name":obj.name,"owner_id":owner.id}))
     await db.commit(); await db.refresh(obj)
-    return {"id":obj.id,"name":obj.name,"photos":obj.photos}
+    return {"id":obj.id,"name":obj.name,"photos":obj.photos,"is_active":obj.is_active}
+
+@router.put("/properties/{property_id}")
+async def update_property(property_id:int,data:PropertyUpdate,db:AsyncSession=Depends(get_db),actor:User=Depends(admin)):
+    prop=await db.get(Property,property_id)
+    if prop is None:
+        raise HTTPException(404,"Propiedad no encontrada")
+
+    updates=data.model_dump(exclude_unset=True)
+    if "owner_id" in updates and updates["owner_id"] != prop.owner_id:
+        owner=await db.get(User,updates["owner_id"])
+        if owner is None or owner.role != Role.OWNER or not owner.is_active:
+            raise HTTPException(400,"El usuario asignado debe ser un propietario activo")
+
+    before={field:getattr(prop,field) for field in updates}
+    for field,value in updates.items():
+        setattr(prop,field,value)
+    after={field:getattr(prop,field) for field in updates}
+
+    db.add(AuditEvent(
+        actor_id=actor.id,
+        entity_type="property",
+        entity_id=str(prop.id),
+        action="property.updated",
+        details={"before":before,"after":after},
+    ))
+    await db.commit()
+    await db.refresh(prop)
+    return {
+        "id":prop.id,
+        "name":prop.name,
+        "address":prop.address,
+        "description":prop.description,
+        "owner_id":prop.owner_id,
+        "photos":prop.photos,
+        "is_active":prop.is_active,
+    }
+
+
+
+@router.patch("/properties/{property_id}/status")
+async def update_property_status(
+    property_id: int,
+    data: PropertyStatusUpdate,
+    db: AsyncSession = Depends(get_db),
+    actor: User = Depends(admin),
+):
+    prop = await db.get(Property, property_id)
+    if prop is None:
+        raise HTTPException(404, "Propiedad no encontrada")
+
+    before = prop.is_active
+    if before == data.is_active:
+        return {"id": prop.id, "is_active": prop.is_active}
+
+    if not data.is_active:
+        active_contract = await db.scalar(
+            select(Contract.id).where(
+                Contract.property_id == property_id,
+                Contract.active.is_(True),
+            ).limit(1)
+        )
+        if active_contract is not None:
+            raise HTTPException(
+                409,
+                "No se puede desactivar una propiedad con contratos activos",
+            )
+
+    prop.is_active = data.is_active
+    action = "property.activated" if data.is_active else "property.deactivated"
+    db.add(
+        AuditEvent(
+            actor_id=actor.id,
+            entity_type="property",
+            entity_id=str(prop.id),
+            action=action,
+            details={"before": before, "after": prop.is_active},
+        )
+    )
+    await db.commit()
+    await db.refresh(prop)
+    return {"id": prop.id, "is_active": prop.is_active}
+
 @router.post("/properties/{property_id}/photos")
 async def upload_photo(property_id:int,file:UploadFile=File(...),db:AsyncSession=Depends(get_db),_:User=Depends(admin)):
     prop=await db.get(Property,property_id)
@@ -75,6 +157,7 @@ async def create_contract(data:ContractCreate,db:AsyncSession=Depends(get_db),ac
     prop=await db.get(Property,data.property_id)
     tenant=await db.get(User,data.tenant_id)
     if prop is None: raise HTTPException(404,"Propiedad no encontrada")
+    if not prop.is_active: raise HTTPException(409,"No se pueden crear contratos para una propiedad inactiva")
     if tenant is None or tenant.role != Role.TENANT or not tenant.is_active:
         raise HTTPException(400,"El usuario asignado debe ser un inquilino activo")
     if data.late_fee_type not in {"fixed", "percent"}:

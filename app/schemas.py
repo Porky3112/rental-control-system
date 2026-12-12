@@ -44,6 +44,33 @@ class PropertyCreate(BaseModel):
     description: str | None = None
 
 
+class PropertyUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=2, max_length=160)
+    address: str | None = Field(default=None, min_length=5, max_length=300)
+    owner_id: int | None = Field(default=None, gt=0)
+    description: str | None = Field(default=None, max_length=5000)
+
+    @field_validator("name", "address")
+    @classmethod
+    def normalize_property_text(cls, value):
+        if value is None:
+            return value
+        return value.strip()
+
+    @model_validator(mode="after")
+    def validate_update_fields(self):
+        if not self.model_fields_set:
+            raise ValueError("Debe indicar al menos un campo para actualizar")
+        for field in ("name", "address", "owner_id"):
+            if field in self.model_fields_set and getattr(self, field) is None:
+                raise ValueError(f"{field} no puede ser nulo")
+        if self.name is not None and len(self.name) < 2:
+            raise ValueError("El nombre debe contener al menos 2 caracteres")
+        if self.address is not None and len(self.address) < 5:
+            raise ValueError("La dirección debe contener al menos 5 caracteres")
+        return self
+
+
 class ContractCreate(BaseModel):
     property_id: int = Field(gt=0)
     tenant_id: int = Field(gt=0)
@@ -92,3 +119,7 @@ class AlertRuleCreate(BaseModel):
     days_offset: int = Field(ge=-90, le=365)
     repeat_every_days: int = Field(default=0, ge=0, le=365)
     channels: list[str] = Field(default_factory=lambda: ["in_app"], min_length=1)
+
+
+class PropertyStatusUpdate(BaseModel):
+    is_active: bool
