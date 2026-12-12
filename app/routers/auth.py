@@ -4,6 +4,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
+from app.dependencies import current_user
 from app.core.security import create_access_token, verify_password
 from app.models.entities import User
 from app.schemas import LoginIn, TokenOut
@@ -48,3 +49,15 @@ async def swagger_token(
     """
     user = await _authenticate_user(form_data.username, form_data.password, db)
     return TokenOut(access_token=create_access_token(str(user.id)))
+
+
+@router.get("/me")
+async def get_current_user_profile(user: User = Depends(current_user)):
+    """Return the minimum authenticated profile needed by the web interface."""
+    return {
+        "id": user.id,
+        "email": user.email,
+        "full_name": user.full_name,
+        "role": user.role.value,
+        "is_active": user.is_active,
+    }

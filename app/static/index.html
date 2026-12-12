@@ -1,1 +1,102 @@
-<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Control de Alquileres</title><link rel="stylesheet" href="/static/styles.css"></head><body><main class="shell"><header><div class="brand-mark">CA</div><div><h1>Control de Alquileres</h1><p>Administración simple y segura</p></div></header><section id="login" class="panel login"><h2>Ingresar</h2><form id="login-form"><label>Correo electrónico<input id="email" type="email" required autocomplete="username"></label><label>Contraseña<input id="password" type="password" required autocomplete="current-password"></label><button>Ingresar</button><p id="login-error" class="error"></p></form></section><section id="app" hidden><nav><span id="welcome"></span><button id="logout" class="secondary">Cerrar sesión</button></nav><section class="stats" id="stats"></section><section class="panel"><div class="section-head"><h2>Resumen</h2><button id="refresh" class="secondary">Actualizar</button></div><div id="content" class="content"><p>Selecciona actualizar para consultar tus datos.</p></div></section></section><footer>Control de Alquileres · Gestión clara, información trazable</footer></main><script src="/static/app.js"></script></body></html>
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Control de Alquileres</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <main class="shell">
+    <header>
+      <div class="brand-mark">CA</div>
+      <div>
+        <h1>Control de Alquileres</h1>
+        <p>Administración simple y segura</p>
+      </div>
+    </header>
+
+    <section id="login" class="panel login">
+      <h2>Ingresar</h2>
+      <form id="login-form">
+        <label>Correo electrónico
+          <input id="email" type="email" required autocomplete="username">
+        </label>
+        <label>Contraseña
+          <input id="password" type="password" required autocomplete="current-password">
+        </label>
+        <button type="submit">Ingresar</button>
+        <p id="login-error" class="error" role="alert"></p>
+      </form>
+    </section>
+
+    <section id="app" hidden>
+      <nav>
+        <span id="welcome"></span>
+        <button id="logout" class="secondary" type="button">Cerrar sesión</button>
+      </nav>
+
+      <section class="stats" id="stats" aria-label="Indicadores"></section>
+
+      <section class="panel">
+        <div class="section-head">
+          <h2>Resumen</h2>
+          <button id="refresh" class="secondary" type="button">Actualizar</button>
+        </div>
+        <div id="content" class="content">
+          <p>Consultando información...</p>
+        </div>
+      </section>
+
+      <section id="property-module" class="panel property-module" hidden>
+        <div class="section-head">
+          <h2>Propiedades</h2>
+          <button id="new-property" type="button" hidden>Nueva propiedad</button>
+        </div>
+
+        <div class="toolbar">
+          <label class="search-label">Buscar
+            <input id="property-search" type="search" placeholder="Nombre o dirección">
+          </label>
+          <label class="filter-label">Estado
+            <select id="property-filter">
+              <option value="all">Todas</option>
+              <option value="active">Activas</option>
+              <option value="inactive">Inactivas</option>
+            </select>
+          </label>
+        </div>
+
+        <div id="property-editor" class="editor" hidden>
+          <div class="section-head">
+            <h3 id="property-editor-title">Nueva propiedad</h3>
+            <button id="cancel-property" class="secondary" type="button">Cancelar</button>
+          </div>
+          <form id="property-form">
+            <label>Nombre
+              <input id="property-name" type="text" minlength="2" maxlength="160" required>
+            </label>
+            <label>Dirección
+              <input id="property-address" type="text" minlength="5" maxlength="300" required>
+            </label>
+            <label>Propietario
+              <select id="property-owner" required></select>
+            </label>
+            <label>Descripción
+              <textarea id="property-description" rows="3" maxlength="5000"></textarea>
+            </label>
+            <p id="property-form-error" class="error" role="alert"></p>
+            <button type="submit">Guardar propiedad</button>
+          </form>
+        </div>
+
+        <p id="property-message" class="message" role="status"></p>
+        <div id="properties-list" class="property-grid"></div>
+      </section>
+    </section>
+
+    <footer>Control de Alquileres · Gestión clara, información trazable</footer>
+  </main>
+  <script src="/static/app.js"></script>
+</body>
+</html>
