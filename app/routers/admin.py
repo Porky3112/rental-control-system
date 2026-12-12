@@ -1,5 +1,8 @@
 from pathlib import Path
+from uuid import uuid4
+
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
+from fastapi.responses import FileResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func
 from app.core.database import get_db
@@ -9,8 +12,15 @@ from app.models.entities import User, Role, Property, Contract, Payment, Payment
 from app.schemas import UserCreate, PropertyCreate, PropertyUpdate, ContractCreate, ChannelCreate, AlertRuleCreate, PropertyStatusUpdate
 from app.core.security import hash_password
 from app.services.resource_access import property_visibility_statement, contract_visibility_statement
+from app.services.property_photos import (
+    photo_media_type,
+    resolve_registered_photo,
+    store_property_photo,
+)
+
 router=APIRouter(prefix="/api",tags=["Administración"])
 admin=require_roles(Role.SUPER_ADMIN,Role.ADMIN)
+
 @router.post("/users")
 async def create_user(data:UserCreate,db:AsyncSession=Depends(get_db),actor:User=Depends(admin)):
     if actor.role == Role.ADMIN and data.role not in (Role.OWNER, Role.TENANT):
@@ -25,6 +35,7 @@ async def create_user(data:UserCreate,db:AsyncSession=Depends(get_db),actor:User
     await db.commit()
     await db.refresh(user)
     return {"id":user.id,"email":user.email,"role":user.role.value}
+
 @router.get("/properties")
 async def list_properties(db:AsyncSession=Depends(get_db),user:User=Depends(current_user)):
     rows=(await db.scalars(property_visibility_statement(user))).all()
@@ -84,7 +95,6 @@ async def update_property(property_id:int,data:PropertyUpdate,db:AsyncSession=De
     }
 
 
-
 @router.patch("/properties/{property_id}/status")
 async def update_property_status(
     property_id: int,
@@ -128,17 +138,118 @@ async def update_property_status(
     await db.refresh(prop)
     return {"id": prop.id, "is_active": prop.is_active}
 
+
+@router.get("/properties/{property_id}/photos/{photo_index}")
+async def get_property_photo(
+    property_id: int,
+    photo_index: int,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
+):
+    statement = property_visibility_statement(user).where(Property.id == property_id)
+    prop = await db.scalar(statement)
+    if prop is None:
+        raise HTTPException(404, "Propiedad no encontrada")
+
+    photos = prop.photos or []
+    if photo_index < 0 or photo_index >= len(photos):
+        raise HTTPException(404, "Fotografía no encontrada")
+
+    photo_path = resolve_registered_photo(property_id, photos[photo_index])
+    return FileResponse(photo_path, media_type=photo_media_type(photo_path))
+
+
 @router.post("/properties/{property_id}/photos")
-async def upload_photo(property_id:int,file:UploadFile=File(...),db:AsyncSession=Depends(get_db),_:User=Depends(admin)):
-    prop=await db.get(Property,property_id)
-    if not prop: raise HTTPException(404,"Propiedad no encontrada")
-    if file.content_type not in {"image/jpeg","image/png","image/webp"}: raise HTTPException(415,"Formato permitido: JPG, PNG o WEBP")
-    data=await file.read()
-    if len(data)>8*1024*1024: raise HTTPException(413,"La imagen supera 8 MB")
-    folder=Path(settings.upload_dir)/"properties"/str(property_id); folder.mkdir(parents=True,exist_ok=True)
-    ext={"image/jpeg":".jpg","image/png":".png","image/webp":".webp"}[file.content_type]
-    path=folder/f"{len(prop.photos)+1}{ext}"; path.write_bytes(data)
-    prop.photos=[*prop.photos,str(path)]; await db.commit(); return {"photos":prop.photos}
+async def upload_photo(
+    property_id: int,
+    file: UploadFile = File(...),
+    db: AsyncSession = Depends(get_db),
+    actor: User = Depends(admin),
+):
+    prop = await db.get(Property, property_id)
+    if prop is None:
+        raise HTTPException(404, "Propiedad no encontrada")
+
+    stored_path = await store_property_photo(file, property_id)
+    prop.photos = [*(prop.photos or []), stored_path]
+    photo_path = resolve_registered_photo(property_id, stored_path)
+
+    db.add(
+        AuditEvent(
+            actor_id=actor.id,
+            entity_type="property",
+            entity_id=str(prop.id),
+            action="property.photo_uploaded",
+            details={
+                "filename": photo_path.name,
+                "before_count": len(prop.photos) - 1,
+                "after_count": len(prop.photos),
+            },
+        )
+    )
+    try:
+        await db.commit()
+    except Exception:
+        await db.rollback()
+        photo_path.unlink(missing_ok=True)
+        raise
+
+    return {"photos": prop.photos}
+
+
+@router.delete("/properties/{property_id}/photos/{photo_index}")
+async def delete_property_photo(
+    property_id: int,
+    photo_index: int,
+    db: AsyncSession = Depends(get_db),
+    actor: User = Depends(admin),
+):
+    prop = await db.get(Property, property_id)
+    if prop is None:
+        raise HTTPException(404, "Propiedad no encontrada")
+
+    photos = list(prop.photos or [])
+    if photo_index < 0 or photo_index >= len(photos):
+        raise HTTPException(404, "Fotografía no encontrada")
+
+    photo_path = resolve_registered_photo(property_id, photos[photo_index])
+    quarantine_path = photo_path.with_name(f".{photo_path.name}.{uuid4().hex}.deleting")
+    photo_path.replace(quarantine_path)
+
+    photos.pop(photo_index)
+    prop.photos = photos
+    db.add(
+        AuditEvent(
+            actor_id=actor.id,
+            entity_type="property",
+            entity_id=str(prop.id),
+            action="property.photo_deleted",
+            details={
+                "filename": photo_path.name,
+                "before_count": len(photos) + 1,
+                "after_count": len(photos),
+            },
+        )
+    )
+
+    try:
+        await db.commit()
+    except Exception:
+        await db.rollback()
+        if quarantine_path.exists():
+            quarantine_path.replace(photo_path)
+        raise
+
+    try:
+        quarantine_path.unlink(missing_ok=True)
+    except OSError:
+        # The database no longer references the file; a failed cleanup leaves
+        # only an inaccessible quarantine file, never a registered photo.
+        pass
+
+    return {"photos": prop.photos}
+
+
 @router.get("/contracts")
 async def list_contracts(db:AsyncSession=Depends(get_db),user:User=Depends(current_user)):
     rows=(await db.scalars(contract_visibility_statement(user))).all()
@@ -167,15 +278,19 @@ async def create_contract(data:ContractCreate,db:AsyncSession=Depends(get_db),ac
     obj=Contract(**data.model_dump()); db.add(obj); await db.flush()
     db.add(AuditEvent(actor_id=actor.id,entity_type="contract",entity_id=str(obj.id),action="contract.created",details={"property_id":prop.id,"tenant_id":tenant.id}))
     await db.commit(); await db.refresh(obj); return {"id":obj.id}
+
 @router.post("/payment-channels")
 async def create_channel(data:ChannelCreate,db:AsyncSession=Depends(get_db),_:User=Depends(admin)):
     obj=PaymentChannel(**data.model_dump()); db.add(obj); await db.commit(); return {"ok":True}
+
 @router.get("/payment-channels")
 async def channels(db:AsyncSession=Depends(get_db),user:User=Depends(current_user)):
     rows=(await db.scalars(select(PaymentChannel).where(PaymentChannel.active.is_(True)))).all(); return [{"id":x.id,"name":x.name,"instructions":x.instructions,"image_path":x.image_path} for x in rows]
+
 @router.post("/alert-rules")
 async def create_alert_rule(data:AlertRuleCreate,db:AsyncSession=Depends(get_db),_:User=Depends(admin)):
     obj=AlertRule(**data.model_dump()); db.add(obj); await db.commit(); return {"ok":True}
+
 @router.get("/dashboard")
 async def dashboard(db:AsyncSession=Depends(get_db),user:User=Depends(current_user)):
     if user.role==Role.OWNER:
@@ -185,6 +300,7 @@ async def dashboard(db:AsyncSession=Depends(get_db),user:User=Depends(current_us
     else: contract_filter=True
     contracts=(await db.scalars(select(Contract).where(contract_filter,Contract.active.is_(True)))).all()
     return {"properties":len({c.property_id for c in contracts}),"active_contracts":len(contracts),"payments":await db.scalar(select(func.count(Payment.id)).join(Contract).where(contract_filter)) or 0}
+
 @router.get("/my-account")
 async def my_account(db:AsyncSession=Depends(get_db),user:User=Depends(current_user)):
     if user.role!=Role.TENANT: raise HTTPException(403,"Disponible para inquilinos")
