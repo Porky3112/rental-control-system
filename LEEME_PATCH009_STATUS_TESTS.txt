@@ -1,0 +1,4 @@
+PATCH 009 — Pruebas aisladas del ciclo de vida de usuarios
+
+Contenido: tests/test_phase2_user_status_lifecycle.py
+Copiar el archivo dentro de C:\rental-control-system\tests\. No reemplaza archivos existentes. Las pruebas usan una sesión simulada y no acceden a PostgreSQL.

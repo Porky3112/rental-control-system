@@ -11,10 +11,24 @@ from app.dependencies import current_user, require_roles
 from app.models.entities import AuditEvent, Contract, Property, Role, User
 from app.schemas import ContractTermination, ContractUpdate
 from app.services.contract_documents import generate_contract_document, resolve_contract_document
+from app.services.email_notifications import enqueue_contract_report
 from app.services.resource_access import contract_visibility_statement
 
 router = APIRouter(prefix="/api", tags=["Contratos"])
 admin = require_roles(Role.SUPER_ADMIN, Role.ADMIN)
+
+
+def _safe_audit_details(value):
+    """Remove internal document storage paths from current and legacy audit payloads."""
+    if isinstance(value, dict):
+        return {
+            key: _safe_audit_details(item)
+            for key, item in value.items()
+            if key not in {"document_path", "previous_document_path", "storage_path"}
+        }
+    if isinstance(value, list):
+        return [_safe_audit_details(item) for item in value]
+    return value
 
 
 def _contract_snapshot(contract: Contract) -> dict:
@@ -23,10 +37,13 @@ def _contract_snapshot(contract: Contract) -> dict:
         "end_date": contract.end_date.isoformat(),
         "rent_amount": str(contract.rent_amount),
         "payment_day": contract.payment_day,
+        "proration_mode": contract.proration_mode,
         "grace_days": contract.grace_days,
         "late_fee_enabled": contract.late_fee_enabled,
         "late_fee_type": contract.late_fee_type,
         "late_fee_value": str(contract.late_fee_value),
+        "late_fee_daily_rate": str(contract.late_fee_daily_rate) if contract.late_fee_daily_rate is not None else None,
+        "payment_allocation_order": contract.payment_allocation_order,
     }
 
 
@@ -68,10 +85,11 @@ async def update_contract(
     end_date = updates.get("end_date", contract.end_date)
     late_fee_enabled = updates.get("late_fee_enabled", contract.late_fee_enabled)
     late_fee_value = updates.get("late_fee_value", contract.late_fee_value)
+    late_fee_daily_rate = updates.get("late_fee_daily_rate", contract.late_fee_daily_rate)
     if end_date <= start_date:
         raise HTTPException(422, "La fecha de vencimiento debe ser posterior al inicio")
-    if late_fee_enabled and late_fee_value <= 0:
-        raise HTTPException(422, "La mora habilitada requiere un valor mayor que cero")
+    if late_fee_enabled and (late_fee_daily_rate is None or late_fee_daily_rate <= 0):
+        raise HTTPException(422, "La mora habilitada requiere una tasa diaria mayor que cero")
 
     before = _contract_snapshot(contract)
     for field, value in updates.items():
@@ -92,15 +110,20 @@ async def update_contract(
             previous_document_path = contract.document_path
             contract.document_path = new_document_path
             contract.document_generated_at = datetime.now(timezone.utc)
+            await enqueue_contract_report(
+                db,
+                contract=contract,
+                prop=property_row,
+                tenant=tenant,
+                document_path=new_document_path,
+                event_key=f"contract-updated-{contract.document_generated_at.isoformat()}",
+            )
             db.add(AuditEvent(
                 actor_id=actor.id,
                 entity_type="contract",
                 entity_id=str(contract.id),
                 action="contract.document_regenerated",
-                details={
-                    "previous_document_path": previous_document_path,
-                    "document_path": new_document_path,
-                },
+                details={"document_available": True, "document_version_updated": True},
             ))
 
         db.add(
@@ -206,7 +229,7 @@ async def contract_history(
             "action": event.action,
             "actor_id": event.actor_id,
             "actor_name": actor_name,
-            "details": event.details,
+            "details": _safe_audit_details(event.details or {}),
             "created_at": event.created_at.isoformat(),
         }
         for event, actor_name in rows

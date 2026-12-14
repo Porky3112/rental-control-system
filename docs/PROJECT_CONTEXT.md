@@ -1,0 +1,132 @@
+# Contexto del proyecto
+
+## Propósito
+
+Control de Alquileres es una aplicación web para administrar usuarios y roles, propiedades, contratos, cargos, obligaciones mensuales, pagos y documentos asociados a alquileres.
+
+## Stack confirmado en el repositorio
+
+- Backend: Python 3.11+, FastAPI, SQLAlchemy 2 asíncrono, Pydantic Settings y Uvicorn.
+- Persistencia: PostgreSQL; Alembic administra el esquema.
+- Frontend: HTML, CSS y JavaScript sin framework, servido por FastAPI desde `app/static`.
+- Documentos: PDF mediante ReportLab; archivos persistentes bajo `storage/`.
+- Automatización existente: APScheduler para el worker IMAP cuando se configura.
+- Pruebas: pytest, pytest-asyncio y HTTPX/TestClient; hay pruebas unitarias con sesiones simuladas y pruebas de integración HTTP con PostgreSQL real.
+
+## Roles
+
+`super_admin`, `admin`, `owner` y `tenant`. Los permisos y el alcance de los recursos se validan en el backend; la interfaz adapta acciones al rol.
+
+## Estado de continuidad (14-12-2026)
+
+- Rama: `feature/fase2-propiedades`.
+- HEAD observado: `f563109` (`Fase 2.3: generación y almacenamiento obligatorio del PDF`). La rama local aparecía alineada con su upstream.
+- El árbol de trabajo ya estaba sucio antes de preparar esta documentación: hay cambios locales y respaldos/archivos no rastreados de trabajo previo. Preservarlos; no atribuirlos a este cambio documental ni limpiarlos. Consultar `git status` antes de cualquier operación.
+- PATCH 009: aceptación registrada en la continuidad existente; incorpora gestión segura de usuarios y validación HTTP/persistencia.
+- PATCH 010: aceptación registrada; estabiliza defaults UTC, sin iniciar Fase 3.
+- Fases 1 y 2: el código actual incluye autenticación/roles y flujos de usuarios, propiedades, contratos, documentos, cargos y obligaciones. La última ejecución de integración reportada en la conversación fue **110 passed en 17.05 s**, contra la base de pruebas aislada. Los informes persistidos anteriores registran 108 pasadas; conservar la distinción entre evidencias y actualizar el informe persistente en una próxima corrida autorizada.
+- La aplicación local se dejó activa en `http://127.0.0.1:18011`, validada contra PostgreSQL aislado en `127.0.0.1:55432/alquileres_test`. Docker Desktop mostraba tanto el contenedor aislado como el contenedor original activos; la aplicación de desarrollo usa únicamente el aislado. Confirmar de nuevo al retomar.
+- No hay despliegue verificado. No se realizó commit ni push.
+- El usuario pidió un commit y push por cada parche terminado. Revisar diff, rama/upstream y separar el alcance de cada parche; excluir `.env`, datos, respaldos y artefactos ajenos. El árbol actual aún mezcla trabajo previo sin commit desde `f563109`; no asumir que todo debe enviarse como un único parche.
+- **Fase 3 — Finanzas** sigue en implementación; la validación HTTP/PostgreSQL ya pasó en la base aislada. Incluye cálculo de saldos, mora diaria simple, referencias y asignaciones, conciliación de avisos y UI tenant/admin. Reglas: mora porcentual diaria sobre capital pendiente, sin capitalización, inicia el día siguiente al vencimiento e ignora `grace_days`; auto-confirmación por remitente permitido y coincidencia exacta; los demás avisos quedan pendientes; abonos primero a capital. Contratos históricos sin tasa/imputación explícitas requieren actualización de sus términos/PDF antes de admitir nuevas declaraciones.
+- **Bloque Fase 3 (14-12-2026):** revisión Alembic `c1f3e5a7d902` aplicada exclusivamente a `127.0.0.1:55432/alquileres_test`; suite protegida más reciente: **115 passed en 20.26 s**. Incluye HTTP/PostgreSQL real, parser, cláusula de mora/imputación en PDF, cableado estático de frontend y rechazo de conciliación manual sin referencia exacta. `compileall`, `node --check`, carga de 9 rutas OpenAPI y `git diff --check` pasaron. La última aplicación local de revisión en `http://127.0.0.1:18009` dejó de responder; el intento de arranque posterior anunció Uvicorn activo, pero no fue posible verificar el puerto/health desde otra sesión. No se considera una app disponible. Edge confirmó visualmente la pantalla de inicio; no se automatizó login, por lo que la revisión visual autenticada queda pendiente. Docker Engine responde; el contenedor de pruebas está running con el volumen dedicado y el original permanece exited con su volumen separado. La configuración efectiva normal es `localhost:5432/alquileres`; `app/core/database.py` bloquea ese destino antes de crear el motor. No se conectó ni modificó la base original.
+
+## Decisiones de negocio registradas
+
+- Los cargos únicos permiten que el usuario elija la fecha de cobro (`charge_date`).
+- Para meses parciales, cada contrato configura `full_month` o `by_days`; por omisión es `full_month`.
+- La generación de obligaciones es explícita y administrativa, e idempotente por contrato y periodo. No hay programación automática mensual documentada.
+- Canales de pago informativos no equivalen a una pasarela ni a conciliación bancaria.
+
+## Discrepancias que deben tenerse presentes
+
+`README.md` conserva texto histórico que dice que el frontend es un shell y que faltan varias funciones. La UI y pruebas locales posteriores ampliaron esa cobertura. Antes de usar el README como estado vigente, contrastarlo con el código y actualizarlo en un bloque documental separado.
+
+El metadato de `pyproject.toml` indica versión `1.0.0`, mientras `app/main.py` declara `1.1.2`. No asumir que alguna de estas versiones fue desplegada; alinear metadatos cuando se acuerde una release.
+
+- **Seguridad IMAP (14-12-2026):** `IMAP_TRUSTED_AUTHSERV_ID` nuevo, vacío por defecto. El worker solo marca autenticación válida cuando encuentra `dmarc=pass` en `Authentication-Results` del authserv-id configurado y `header.from` coincide exactamente con el dominio del remitente. Sin configuración, avisos quedan pendientes. La confianza depende de que el proveedor de entrada elimine encabezados de autenticación falsificados; no hay proveedor IMAP bancario confirmado. La mención de Gmail del usuario corresponde al destino para reportes salientes, no al buzón de avisos bancarios.
+
+- **Aclaración de correo (14-12-2026):** el usuario dijo Gmail para indicar la dirección destino donde cada cliente quiere recibir reportes del sistema. Esto no confirma el proveedor del buzón de avisos bancarios; `IMAP_TRUSTED_AUTHSERV_ID` sigue vacío. El usuario aclaró que cada rol configura su dirección receptora; SMTP global es el transporte del sistema. Esta interpretación quedó implementada en el bloque de correo de reportes descrito abajo.
+
+- **Correo de reportes Fase 3 (14-12-2026):** cada superadministrador, administrador, propietario e inquilino puede registrar desde su perfil su dirección de destino (Gmail u otro proveedor); no conecta su cuenta ni comparte contraseña. El backend verifica el destino y encola notificaciones por rol/propiedad: enlace de verificación, documentos PDF de contrato, referencia de declaración, recibo y confirmación de pago, obligaciones mensuales y avisos bancarios pendientes a administradores. El envío saliente usa un SMTP global de la plataforma, separado de IMAP bancario. Migración `f6a2b8d4c901` aplicada solo a `127.0.0.1:55432/alquileres_test`; suite protegida **117 passed en 22.01 s**. La interfaz autenticada fue comprobada en Edge. La pestaña de Edge respondió en `http://127.0.0.1:18010` y mostró la pantalla de inicio de sesión (sin autenticar). No se validó un recorrido autenticado en esta última comprobación. En esta máquina SMTP no está configurado: el flujo persistente está implementado, pero aún no se ha probado entrega a buzón real ni se pueden enviar enlaces de verificación. No desplegado.
+- Edge permitió revisar la interfaz autenticada mientras el servidor local respondió en `http://127.0.0.1:18009`; después dejó de responder; la comprobación posterior en Edge confirmó la pantalla de inicio en `http://127.0.0.1:18010`, sin login autenticado. La base de pruebas contiene datos sintéticos acumulados por validaciones previas; no son datos de clientes. No usar ni limpiar esa base indiscriminadamente.
+- SMTP requiere configuración de plataforma mediante variables `EMAIL_SMTP_*` y dirección `EMAIL_FROM_ADDRESS`; no solicitar a los usuarios sus contraseñas Gmail. No guardar secretos en docs. El envío real queda pendiente de configurar y validar el proveedor remitente.
+
+## Seguimiento técnico Fase 3 (14-12-2026)
+
+- Estado Git comprobado: rama `feature/fase2-propiedades`, HEAD `f563109`, árbol con cambios previos de fases 2/3 mezclados y muchos archivos no rastreados. No se hizo commit/push por no poder separar con seguridad el parche.
+- Docker Engine 29.10.1 responde. El contenedor `rental-control-system-test-db` está running, publica exclusivamente `127.0.0.1:55432` y usa `rental-control-system_test_postgres_data`; el contenedor original `rental-control-system-db-1` está Exited y tiene el volumen independiente `rental-control-system_postgres_data`. `pg_isready` respondió en el contenedor aislado.
+- Sin exponer credenciales, la configuración efectiva normal se reduce a host `localhost`, puerto `5432`, base `alquileres`. No se conectó a ese destino; la barrera de `app/core/database.py` lo rechaza. El runner fijó la URL autorizada a `127.0.0.1:55432/alquileres_test` y verificó la revisión `f6a2b8d4c901`.
+- Suite protegida repetida sin migraciones: **118 passed en 22.13 s**. Añadida aserción de frontend para selector de obligaciones y edición de montos parciales, además de los casos HTTP/persistencia existentes. `compileall`, `node --check app/static/app.js` y `git diff --check` pasaron.
+- La pestaña local de Edge mostró el login en `127.0.0.1:18010`; los logs del servidor registraron respuestas 200 para HTML/CSS/JS. La ruta `/health` consultada desde Edge devolvió `status=ok` y `database=ok`. No se autenticó en esta comprobación. Una consulta PowerShell directa a HTTP agotó el tiempo; navegador y app sí confirmaron respuesta.
+- Configuración saliente SMTP: ausente. Configuración IMAP: ausente; `IMAP_TRUSTED_AUTHSERV_ID` también está vacío. Por seguridad, no se afirma entrega a Gmail ni auto-confirmación bancaria real. No se modificaron secretos ni se enviaron mensajes externos.
+- El requisito de correo por usuario queda entendido e implementado como dirección de destino elegida por cada rol; el sistema envía por SMTP propio de plataforma. No se conecta al buzón personal ni se solicita su contraseña. La integración bancaria por IMAP es distinta.
+- Sin despliegue. La Fase 3 permanece abierta hasta configurar y validar el transporte SMTP de plataforma y confirmar proveedor/autenticación del buzón bancario; conservar revisión manual mientras IMAP no esté configurado y validado.
+
+## Decisión de buzón central (14-12-2026)
+
+- El usuario confirmó que una única cuenta de correo del administrador será tanto el remitente de la plataforma como el buzón de entrada para avisos bancarios.
+- SMTP envía reportes y avisos a las direcciones destino verificadas que registren inquilinos, propietarios y administradores. IMAP lee únicamente el buzón central para procesar avisos bancarios. Son protocolos separados; pueden apuntar a la misma dirección administrativa y usar credenciales aprobadas por el proveedor.
+- El correo configurado por cada usuario es solo destinatario. No se conecta ni se lee la bandeja de esas cuentas.
+- El entorno actual no tiene SMTP ni IMAP configurados. La lógica segura de auto-confirmación permanece bloqueada hasta que se configure el buzón y se confirme el authserv-id confiable.
+
+## Validación de correo SMTP/IMAP (14-12-2026)
+
+- El usuario configuró credenciales localmente y autorizó pruebas reales. La lectura de configuración fue sanitizada: SMTP listo, servidor Gmail y puerto 587; IMAP tiene usuario y secreto presentes, pero el host efectivo del proyecto sigue siendo `imap.example.com` (no es el host de Gmail). `EMAIL_FROM_ADDRESS` no está explícito y el sender usa el username SMTP como fallback. No se mostraron usuarios ni secretos.
+- Prueba externa SMTP: el servidor aceptó el mensaje neutro de prueba a la dirección de validación previamente proporcionada. No se incluyeron adjuntos, datos financieros ni información de clientes.
+- Prueba externa IMAP: se autenticó con éxito en `imap.gmail.com:993` y se seleccionó INBOX en modo solo lectura. No se descargó, leyó ni marcó ningún mensaje. Esto valida la cuenta y contraseña de aplicación en el endpoint Gmail, pero no la configuración efectiva `IMAP_HOST` de la aplicación.
+- Suite protegida repetida: **118 passed en 22.88 s**, revisión `f6a2b8d4c901`, exclusivamente `127.0.0.1:55432/alquileres_test`. `PATCH009_TEST_MODE` evita iniciar trabajadores/canales SMTP/IMAP; la lógica de avisos se cubre con datos sintéticos y no con mensajes reales del banco. Sin migraciones.
+- No se procesaron mensajes de la bandeja. `IMAP_TRUSTED_AUTHSERV_ID` no está configurado; no se puede probar ni habilitar auto-confirmación bancaria real. Se mantiene revisión manual hasta verificar authserv-id, remitente autorizado real y saneamiento de encabezados.
+- Preparación por cliente: cada instalación debe aportar sus propios hosts/puertos SMTP e IMAP, dirección administrativa, usuario y credencial SMTP, usuario y credencial IMAP, allowlist del remitente bancario y authserv-id verificado. Secretos deben inyectarse por entorno seguro del despliegue (o `.env` local protegido y excluido de Git), no por el repositorio ni el chat. Destinos de usuarios finales continúan como destinatarios verificados únicamente.
+- El entorno no queda listo para producción hasta corregir el host IMAP efectivo a Gmail, declarar explícitamente el remitente From y validar el flujo bancario auténtico. Sin cambio de código, migración, producción ni despliegue.
+
+## Seguimiento de instalación de correo (14-12-2026, revisión posterior)
+
+- La lectura sanitizada ahora confirma SMTP listo en Gmail (`smtp.gmail.com:587`) e IMAP listo en Gmail (`imap.gmail.com:993`); el host IMAP ya no es el valor de ejemplo. `EMAIL_FROM_ADDRESS` continúa vacío y el sistema usa el usuario SMTP como From. No se imprimieron valores de usuario ni secretos.
+- Se repitió login IMAP y selección de la carpeta configurada en modo readonly: OK. No se buscó, abrió ni alteró ningún mensaje.
+- SMTP ya había aceptado un único mensaje neutral de prueba en la corrida inmediatamente anterior; no se volvió a enviar correo en esta comprobación.
+- Suite protegida más reciente: **118 passed en 22.11 s**, revisión `f6a2b8d4c901`, exclusivamente `127.0.0.1:55432/alquileres_test`; sin migraciones. Los workers están deshabilitados en test mode; el procesamiento bancario de la suite usa avisos sintéticos.
+- La lista de remitentes bancarios contiene aún valores de ejemplo y `IMAP_TRUSTED_AUTHSERV_ID` permanece vacío. No procesar mensajes reales ni habilitar auto-confirmación. Cada instalación debe configurar remitente(s) real(es) y authserv-id solo tras validar la frontera de confianza del proveedor. La revisión administrativa sigue disponible.
+- Fase 3: implementación y regresión pasan; se mantiene abierta la validación bancaria externa. No cambios de código, producción, datos originales, secretos, commit o push en este bloque.
+
+## Revisión autorizada de encabezados de banco (14-12-2026)
+
+- Bajo autorización expresa, se consultó INBOX por IMAP readonly y se descargaron únicamente encabezados seleccionados mediante `BODY.PEEK[HEADER.FIELDS]`; no se pidió cuerpo ni adjuntos y ningún mensaje se marcó, modificó o eliminó. No se consultó ninguna base de datos.
+- Se localizaron 8 mensajes recientes con asuntos relacionados con transacciones. En todos los encabezados candidatos, Google reportó SPF=pass, DKIM=pass y DMARC=pass bajo `mx.google.com`. No se guardaron ni presentaron remitentes, asuntos, fechas o datos bancarios personales.
+- La lista efectiva de remitentes autorizados sigue conteniendo un valor de ejemplo, así que ninguno de los candidatos coincide con la allowlist. El `IMAP_TRUSTED_AUTHSERV_ID` también sigue vacío. Sin identificación única del remitente bancario real, no se configura allowlist ni se habilita auto-confirmación.
+- Próximo requisito operativo: el administrador debe identificar el remitente oficial del banco (solo dirección/dominio; sin datos de cuenta) para incorporarlo al entorno local y validar que el aviso legítimo mantiene los resultados autenticados. Mantener revisión manual mientras tanto.
+
+## Verificación del remitente de banco identificado (14-12-2026)
+
+- El usuario identificó el banco/remitente; una búsqueda IMAP exacta localizó 52 mensajes con ese `From`. Se revisaron solo los 10 más recientes con `BODY.PEEK` y campos de autenticación; el `From` coincidió exactamente y los 10 reportan SPF=pass, DKIM=pass y DMARC=pass bajo `mx.google.com`.
+- No se leyó contenido ni adjuntos; los mensajes no se marcaron ni modificaron. No se consultó base de datos. No registrar ni mostrar la dirección de envío bancaria.
+- Gmail indica que sus mensajes pueden comprobarse en `Authentication-Results` y que SPF/DKIM/DMARC son señales de autenticación; pass no sustituye por sí solo la coincidencia exacta de remitente/referencia/importe implementada por la aplicación.
+- No se cambió allowlist ni `IMAP_TRUSTED_AUTHSERV_ID`; ambos siguen en valores no productivos. No se habilitó conciliación automática en esta operación. Próximo bloque: validar/configurar la fuente de confianza localmente y probar solo una declaración sintética en la base aislada, sin procesar el correo real de transferencia.
+
+## Valor confiable IMAP verificado (14-12-2026)
+
+- Valor identificado para `IMAP_TRUSTED_AUTHSERV_ID`: `mx.google.com`, observado directamente en encabezados Gmail de los mensajes del remitente que el usuario identificó.
+- En 10 encabezados recientes consultados por IMAP readonly con `BODY.PEEK`, SPF/DKIM/DMARC pasaron; la función real `sender_has_trusted_dmarc_pass` se extrajo de forma aislada (sin importar database.py) y devolvió true para los 10, sin resultados duplicados para ese authserv-id. No se consultó ninguna base de datos ni se cambió el buzón.
+- Google documenta revisar `Authentication-Results` para los resultados SPF/DKIM en mensajes Gmail; su guía también explica autenticación de mensajes. No guardar remitentes ni datos bancarios.
+- Esta verificación identifica el valor; no lo escribe en la configuración ni habilita workers por sí sola. La allowlist efectiva aún es un ejemplo y la conciliación automática sigue cerrada hasta aplicar la configuración local y validar un caso sintético aislado.
+
+## Cierre técnico de validación Fase 3 (14-12-2026)
+
+- Configuración local protegida: remitente bancario exacto en allowlist y `IMAP_TRUSTED_AUTHSERV_ID=mx.google.com`. Credenciales preexistentes se conservaron intactas; se creó respaldo DPAPI cifrado del `.env`. SMTP/IMAP Gmail habían autenticado; SMTP aceptó mensaje neutro; IMAP solo se probó readonly.
+- El aviso bancario real se inspeccionó exclusivamente por headers. 10/10 encabezados recientes del remitente identificado devolvieron SPF/DKIM/DMARC pass; el validador de la aplicación aceptó los 10 con mx.google.com y sin duplicados. No se procesó el mensaje real ni se escribió información suya a la base.
+- Cobertura HTTP/PostgreSQL extendida: el aviso sintético ahora pasa por parser de correo, validador SPF/DKIM/DMARC, allowlist, coincidencia exacta de declaración y persistencia; el caso de autenticación inválida permanece pendiente de revisión. No se fija el remitente real del cliente en el código o tests.
+- Suite protegida final: **118 passed en 22.28 s**, revisión `f6a2b8d4c901`, solo `127.0.0.1:55432/alquileres_test`; sin migraciones. `PATCH009_TEST_MODE` evitó workers SMTP/IMAP. No uso de DB original, no cambio de producción ni despliegue.
+- Backend, reglas financieras, persistencia, permisos y UI quedaron implementados y cubiertos por integración HTTP y frontend. Validación manual previa mostró la interfaz de administración; última health check local reportó app y DB OK.
+- No se hizo commit/push: rama `feature/fase2-propiedades`, HEAD `f563109`, y árbol con múltiples fases anteriores/archivos ajenos mezclados. Separación segura pendiente conforme a AGENTS.md.
+- Estado: **validación técnica local Fase 3 completada**. Para cada instalación, el operador configura sus credenciales/endpoints y remite remitente/authserv propios; no reutilizar la cuenta local. La auto-confirmación es válida solo en una instalación con allowlist y authserv confiables configurados. Ningún aviso real se concilió en el sistema.
+
+## Paquete de continuidad preparado (14-12-2026)
+
+- Se preparó `deliverables/FASE3_CONTINUIDAD_20261214.zip`: instantánea de código fuente completa con dependencias previas requeridas, frontend, backend, migraciones, pruebas, scripts y documentación para iniciar Fase 4.
+- Se excluyeron `.env`, secretos, `.git`, respaldos, datos/`storage`, bases, entornos virtuales y artefactos temporales. El ZIP incluye un manifiesto con alcance y evidencia; SHA-256 se entrega junto con el paquete.
+- Evidencia incluida: suite protegida final 118 passed en 22.28 s contra `127.0.0.1:55432/alquileres_test`, revisión `f6a2b8d4c901`, sin migraciones; SMTP de prueba aceptado, IMAP Gmail readonly y headers bancarios autenticados; flujo bancario sintético HTTP/persistencia aprobado. No se procesó ni pagó un correo real.
+- La instantánea representa el árbol validado de Fase 2+3, no un diff mínimo de Fase 3. Rama base `feature/fase2-propiedades`, HEAD `f563109`, árbol mezclado; no hubo commit/push/despliegue. Separar los parches antes de publicar.
+
+## Estado de publicación consolidada (14-12-2026)
+
+El usuario autorizó un commit universal para publicar el trabajo acumulado de Fase 2, PATCH 009/010 y Fase 3. El alcance incluye backend, frontend, migraciones, pruebas, scripts y documentación; excluye `.env`, respaldos, dumps, datos, almacenamiento local, entornos virtuales y ZIP históricos de validación. Se conserva el paquete de continuidad de Fase 3 con su hash. La evidencia de validación anotada es 118/118 en 22.28 s contra la base aislada; no se ejecutaron pruebas ni migraciones durante el cierre Git. No hay despliegue.

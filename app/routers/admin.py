@@ -10,8 +10,8 @@ from sqlalchemy.exc import IntegrityError
 from app.core.database import get_db
 from app.core.config import settings
 from app.dependencies import current_user, require_roles
-from app.models.entities import User, Role, Property, Contract, Payment, PaymentChannel, AlertRule, ChargeConcept, AuditEvent
-from app.schemas import UserCreate, PropertyCreate, PropertyUpdate, ContractCreate, ChannelCreate, AlertRuleCreate, PropertyStatusUpdate
+from app.models.entities import User, Role, Property, Contract, ContractCharge, Payment, PaymentChannel, AlertRule, ChargeConcept, AuditEvent
+from app.schemas import UserCreate, PropertyCreate, PropertyUpdate, ContractCreate, ChannelCreate, AlertRuleCreate, PropertyStatusUpdate, ChargeConceptCreate, ChargeConceptUpdate, ContractChargeItem
 from app.core.security import hash_password
 from app.services.resource_access import property_visibility_statement, contract_visibility_statement
 from app.services.property_photos import (
@@ -20,24 +20,43 @@ from app.services.property_photos import (
     store_property_photo,
 )
 from app.services.contract_documents import generate_contract_document
+from app.services.email_notifications import enqueue_contract_report
 
 router=APIRouter(prefix="/api",tags=["Administración"])
 admin=require_roles(Role.SUPER_ADMIN,Role.ADMIN)
 
 @router.post("/users")
-async def create_user(data:UserCreate,db:AsyncSession=Depends(get_db),actor:User=Depends(admin)):
+async def create_user(data: UserCreate, db: AsyncSession = Depends(get_db), actor: User = Depends(admin)):
     if actor.role == Role.ADMIN and data.role not in (Role.OWNER, Role.TENANT):
         raise HTTPException(403, "Un administrador solo puede crear propietarios e inquilinos")
     normalized_email = str(data.email).strip().lower()
-    if await db.scalar(select(User).where(User.email==normalized_email)):
-        raise HTTPException(409,"El correo ya existe")
-    user=User(email=normalized_email,full_name=data.full_name.strip(),password_hash=hash_password(data.password),role=data.role,phone=data.phone)
+    if await db.scalar(select(User).where(User.email == normalized_email)):
+        raise HTTPException(409, "El correo ya existe")
+    user = User(
+        email=normalized_email,
+        full_name=data.full_name.strip(),
+        password_hash=hash_password(data.password),
+        role=data.role,
+        phone=data.phone.strip() if data.phone else None,
+        identity_type=data.identity_type,
+        identity_number=data.identity_number,
+    )
     db.add(user)
-    await db.flush()
-    db.add(AuditEvent(actor_id=actor.id,entity_type="user",entity_id=str(user.id),action="user.created",details={"email":normalized_email,"role":data.role.value}))
-    await db.commit()
+    try:
+        await db.flush()
+        db.add(AuditEvent(
+            actor_id=actor.id, entity_type="user", entity_id=str(user.id),
+            action="user.created",
+            details={"email": normalized_email, "role": data.role.value,
+                     "identity_type": data.identity_type,
+                     "identity_number_masked": (f"***{data.identity_number[-4:]}" if data.identity_number else None)},
+        ))
+        await db.commit()
+    except IntegrityError as exc:
+        await db.rollback()
+        raise HTTPException(409, "El correo o documento ya está registrado") from exc
     await db.refresh(user)
-    return {"id":user.id,"email":user.email,"role":user.role.value}
+    return {"id": user.id, "email": user.email, "role": user.role.value, "is_active": user.is_active}
 
 @router.get("/properties")
 async def list_properties(db:AsyncSession=Depends(get_db),user:User=Depends(current_user)):
@@ -53,7 +72,7 @@ async def get_property(property_id:int,db:AsyncSession=Depends(get_db),user:User
 
 @router.post("/properties")
 async def create_property(data:PropertyCreate,db:AsyncSession=Depends(get_db),actor:User=Depends(admin)):
-    owner=await db.get(User,data.owner_id)
+    owner=await db.scalar(select(User).where(User.id == data.owner_id).with_for_update())
     if not owner or owner.role != Role.OWNER or not owner.is_active:
         raise HTTPException(400,"El usuario asignado debe ser un propietario activo")
     obj=Property(**data.model_dump()); db.add(obj); await db.flush()
@@ -69,7 +88,7 @@ async def update_property(property_id:int,data:PropertyUpdate,db:AsyncSession=De
 
     updates=data.model_dump(exclude_unset=True)
     if "owner_id" in updates and updates["owner_id"] != prop.owner_id:
-        owner=await db.get(User,updates["owner_id"])
+        owner=await db.scalar(select(User).where(User.id == updates["owner_id"]).with_for_update())
         if owner is None or owner.role != Role.OWNER or not owner.is_active:
             raise HTTPException(400,"El usuario asignado debe ser un propietario activo")
 
@@ -256,14 +275,14 @@ async def delete_property_photo(
 @router.get("/contracts")
 async def list_contracts(db:AsyncSession=Depends(get_db),user:User=Depends(current_user)):
     rows=(await db.scalars(contract_visibility_statement(user))).all()
-    return [{"id":c.id,"property_id":c.property_id,"tenant_id":c.tenant_id,"start_date":c.start_date.isoformat(),"end_date":c.end_date.isoformat(),"rent_amount":str(c.rent_amount),"payment_day":c.payment_day,"grace_days":c.grace_days,"late_fee_enabled":c.late_fee_enabled,"late_fee_type":c.late_fee_type,"late_fee_value":str(c.late_fee_value),"active":c.active,"document_available":bool(c.document_path)} for c in rows]
+    return [{"id":c.id,"property_id":c.property_id,"tenant_id":c.tenant_id,"start_date":c.start_date.isoformat(),"end_date":c.end_date.isoformat(),"rent_amount":str(c.rent_amount),"payment_day":c.payment_day,"proration_mode":c.proration_mode,"grace_days":c.grace_days,"late_fee_enabled":c.late_fee_enabled,"late_fee_type":c.late_fee_type,"late_fee_value":str(c.late_fee_value),"late_fee_daily_rate":str(c.late_fee_daily_rate) if c.late_fee_daily_rate is not None else None,"payment_allocation_order":c.payment_allocation_order,"active":c.active,"document_available":bool(c.document_path)} for c in rows]
 
 @router.get("/contracts/{contract_id}")
 async def get_contract(contract_id:int,db:AsyncSession=Depends(get_db),user:User=Depends(current_user)):
     statement=contract_visibility_statement(user).where(Contract.id==contract_id)
     contract=await db.scalar(statement)
     if contract is None: raise HTTPException(404,"Contrato no encontrado")
-    return {"id":contract.id,"property_id":contract.property_id,"tenant_id":contract.tenant_id,"start_date":contract.start_date.isoformat(),"end_date":contract.end_date.isoformat(),"rent_amount":str(contract.rent_amount),"payment_day":contract.payment_day,"grace_days":contract.grace_days,"late_fee_enabled":contract.late_fee_enabled,"late_fee_type":contract.late_fee_type,"late_fee_value":str(contract.late_fee_value),"active":contract.active,"document_available":bool(contract.document_path),"document_generated_at":contract.document_generated_at.isoformat() if contract.document_generated_at else None}
+    return {"id":contract.id,"property_id":contract.property_id,"tenant_id":contract.tenant_id,"start_date":contract.start_date.isoformat(),"end_date":contract.end_date.isoformat(),"rent_amount":str(contract.rent_amount),"payment_day":contract.payment_day,"proration_mode":contract.proration_mode,"grace_days":contract.grace_days,"late_fee_enabled":contract.late_fee_enabled,"late_fee_type":contract.late_fee_type,"late_fee_value":str(contract.late_fee_value),"late_fee_daily_rate":str(contract.late_fee_daily_rate) if contract.late_fee_daily_rate is not None else None,"payment_allocation_order":contract.payment_allocation_order,"active":contract.active,"document_available":bool(contract.document_path),"document_generated_at":contract.document_generated_at.isoformat() if contract.document_generated_at else None}
 
 @router.post("/contracts")
 async def create_contract(data:ContractCreate,db:AsyncSession=Depends(get_db),actor:User=Depends(admin)):
@@ -276,7 +295,7 @@ async def create_contract(data:ContractCreate,db:AsyncSession=Depends(get_db),ac
     if prop is None: raise HTTPException(404, "Propiedad no encontrada")
     if not prop.is_active: raise HTTPException(409, "No se pueden crear contratos para una propiedad inactiva")
 
-    tenant=await db.get(User,data.tenant_id)
+    tenant=await db.scalar(select(User).where(User.id == data.tenant_id).with_for_update())
     if tenant is None or tenant.role != Role.TENANT or not tenant.is_active:
         raise HTTPException(400, "El usuario asignado debe ser un inquilino activo")
     if data.late_fee_type not in {"fixed", "percent"}:
@@ -307,6 +326,10 @@ async def create_contract(data:ContractCreate,db:AsyncSession=Depends(get_db),ac
         document_path=generate_contract_document(obj,prop,owner,tenant)
         obj.document_path=document_path
         obj.document_generated_at=datetime.now(timezone.utc)
+        await enqueue_contract_report(
+            db, contract=obj, prop=prop, tenant=tenant,
+            document_path=document_path, event_key="contract-created",
+        )
 
         db.add(AuditEvent(
             actor_id=actor.id,
@@ -320,7 +343,7 @@ async def create_contract(data:ContractCreate,db:AsyncSession=Depends(get_db),ac
             entity_type="contract",
             entity_id=str(obj.id),
             action="contract.document_generated",
-            details={"document_path":document_path},
+            details={"document_available": True},
         ))
         await db.commit()
     except IntegrityError as exc:
@@ -355,6 +378,67 @@ async def channels(db:AsyncSession=Depends(get_db),user:User=Depends(current_use
 @router.post("/alert-rules")
 async def create_alert_rule(data:AlertRuleCreate,db:AsyncSession=Depends(get_db),_:User=Depends(admin)):
     obj=AlertRule(**data.model_dump()); db.add(obj); await db.commit(); return {"ok":True}
+
+@router.get("/charge-concepts")
+async def list_charge_concepts(db:AsyncSession=Depends(get_db),_:User=Depends(admin)):
+    rows=(await db.scalars(select(ChargeConcept).order_by(ChargeConcept.name))).all()
+    return [{"id":row.id,"name":row.name,"description":row.description,"active":row.active} for row in rows]
+
+@router.post("/charge-concepts")
+async def create_charge_concept(data:ChargeConceptCreate,db:AsyncSession=Depends(get_db),actor:User=Depends(admin)):
+    obj=ChargeConcept(**data.model_dump()); db.add(obj)
+    try:
+        await db.flush()
+        db.add(AuditEvent(actor_id=actor.id,entity_type="charge_concept",entity_id=str(obj.id),action="charge_concept.created",details={"name":obj.name}))
+        await db.commit()
+    except IntegrityError as exc:
+        await db.rollback()
+        raise HTTPException(409,"Ya existe un concepto con ese nombre") from exc
+    return {"id":obj.id,"name":obj.name,"description":obj.description,"active":obj.active}
+
+@router.put("/charge-concepts/{concept_id}")
+async def update_charge_concept(concept_id:int,data:ChargeConceptUpdate,db:AsyncSession=Depends(get_db),actor:User=Depends(admin)):
+    obj=await db.get(ChargeConcept,concept_id)
+    if obj is None: raise HTTPException(404,"Concepto no encontrado")
+    before={key:getattr(obj,key) for key in data.model_fields_set}
+    for key,value in data.model_dump(exclude_unset=True).items(): setattr(obj,key,value)
+    try:
+        db.add(AuditEvent(actor_id=actor.id,entity_type="charge_concept",entity_id=str(obj.id),action="charge_concept.updated",details={"before":before,"after":{key:getattr(obj,key) for key in data.model_fields_set}}))
+        await db.commit()
+    except IntegrityError as exc:
+        await db.rollback()
+        raise HTTPException(409,"Ya existe un concepto con ese nombre") from exc
+    return {"id":obj.id,"name":obj.name,"description":obj.description,"active":obj.active}
+
+@router.get("/contracts/{contract_id}/charges")
+async def list_contract_charges(contract_id:int,db:AsyncSession=Depends(get_db),user:User=Depends(current_user)):
+    contract=await db.scalar(contract_visibility_statement(user).where(Contract.id==contract_id))
+    if contract is None: raise HTTPException(404,"Contrato no encontrado")
+    rows=(await db.execute(select(ContractCharge,ChargeConcept.name).join(ChargeConcept,ChargeConcept.id==ContractCharge.concept_id).where(ContractCharge.contract_id==contract_id).order_by(ContractCharge.id))).all()
+    return [{"id":charge.id,"concept_id":charge.concept_id,"concept_name":name,"amount":str(charge.amount),"recurring":charge.recurring,"enabled":charge.enabled,"charge_date":charge.charge_date.isoformat() if charge.charge_date else None} for charge,name in rows]
+
+@router.post("/contracts/{contract_id}/charges")
+async def add_contract_charge(contract_id:int,data:ContractChargeItem,db:AsyncSession=Depends(get_db),actor:User=Depends(admin)):
+    if await db.get(Contract,contract_id) is None: raise HTTPException(404,"Contrato no encontrado")
+    concept=await db.get(ChargeConcept,data.concept_id)
+    if concept is None or not concept.active: raise HTTPException(422,"Seleccione un concepto activo")
+    obj=ContractCharge(contract_id=contract_id,**data.model_dump()); db.add(obj)
+    await db.flush()
+    db.add(AuditEvent(actor_id=actor.id,entity_type="contract_charge",entity_id=str(obj.id),action="contract_charge.created",details={"contract_id":contract_id,"concept_id":obj.concept_id,"amount":str(obj.amount),"recurring":obj.recurring,"enabled":obj.enabled,"charge_date":obj.charge_date.isoformat() if obj.charge_date else None}))
+    await db.commit()
+    return {"id":obj.id,"concept_id":obj.concept_id,"amount":str(obj.amount),"recurring":obj.recurring,"enabled":obj.enabled,"charge_date":obj.charge_date.isoformat() if obj.charge_date else None}
+
+@router.patch("/contracts/{contract_id}/charges/{charge_id}")
+async def update_contract_charge(contract_id:int,charge_id:int,data:ContractChargeItem,db:AsyncSession=Depends(get_db),actor:User=Depends(admin)):
+    obj=await db.scalar(select(ContractCharge).where(ContractCharge.id==charge_id,ContractCharge.contract_id==contract_id))
+    if obj is None: raise HTTPException(404,"Cargo contractual no encontrado")
+    concept=await db.get(ChargeConcept,data.concept_id)
+    if concept is None: raise HTTPException(422,"Concepto no encontrado")
+    before={"concept_id":obj.concept_id,"amount":str(obj.amount),"recurring":obj.recurring,"enabled":obj.enabled,"charge_date":obj.charge_date.isoformat() if obj.charge_date else None}
+    for key,value in data.model_dump().items(): setattr(obj,key,value)
+    db.add(AuditEvent(actor_id=actor.id,entity_type="contract_charge",entity_id=str(obj.id),action="contract_charge.updated",details={"before":before,"after":{"concept_id":obj.concept_id,"amount":str(obj.amount),"recurring":obj.recurring,"enabled":obj.enabled,"charge_date":obj.charge_date.isoformat() if obj.charge_date else None}}))
+    await db.commit()
+    return {"id":obj.id,"concept_id":obj.concept_id,"amount":str(obj.amount),"recurring":obj.recurring,"enabled":obj.enabled,"charge_date":obj.charge_date.isoformat() if obj.charge_date else None}
 
 @router.get("/dashboard")
 async def dashboard(db:AsyncSession=Depends(get_db),user:User=Depends(current_user)):

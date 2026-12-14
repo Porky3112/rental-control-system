@@ -49,6 +49,8 @@ def test_authenticated_profile_returns_role_and_identity():
         full_name="Admin Test",
         role=Role.ADMIN,
         is_active=True,
+        report_email=None,
+        report_email_verified_at=None,
     )
     client = make_client(user, FakeSession())
 
@@ -61,6 +63,9 @@ def test_authenticated_profile_returns_role_and_identity():
         "full_name": "Admin Test",
         "role": "admin",
         "is_active": True,
+        "report_email": None,
+        "report_email_verified": False,
+        "email_delivery_configured": auth_router.delivery_is_configured(),
     }
 
 
@@ -77,8 +82,8 @@ def test_owner_directory_returns_owner_fields_and_queries_only_owner_role():
 
     assert response.status_code == 200
     assert response.json() == [
-        {"id": 5, "full_name": "Ana Propietaria", "email": "ana@example.com", "is_active": True},
-        {"id": 7, "full_name": "Luis Propietario", "email": "luis@example.com", "is_active": False},
+        {"id": 5, "full_name": "Ana Propietaria", "email": "ana@example.com", "is_active": True, "identity_type": None, "identity_number_masked": None},
+        {"id": 7, "full_name": "Luis Propietario", "email": "luis@example.com", "is_active": False, "identity_type": None, "identity_number_masked": None},
     ]
     compiled = str(session.statement.compile(dialect=postgresql.dialect()))
     assert "users.role" in compiled

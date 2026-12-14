@@ -1,0 +1,112 @@
+# Operación local, pruebas y datos
+
+## Principios obligatorios
+
+- No usar la base original/local `alquileres` en puerto 5432 para pruebas. No ejecutar allí migraciones.
+- El único destino autorizado para integración local es PostgreSQL `127.0.0.1:55432/alquileres_test`, dentro de `rental-control-system-test-db` y el volumen dedicado `rental-control-system_test_postgres_data`.
+- Antes de ejecutar, comprobar que Docker Engine responde y que nombre, estado, puerto y volumen coinciden. Si el cliente Docker no permite demostrarlo, detenerse y no probar con otro destino.
+- Nunca imprimir `.env`, credenciales, tokens ni valores secretos de configuración. Los informes solo pueden mostrar host, puerto y nombre de la base.
+- No crear/eliminar contenedores ni volúmenes, ni modificar la base original, salvo autorización explícita para una operación sensible.
+
+## Herramientas de validación disponibles
+
+- `scripts/run_patch009_integration.ps1`: valida el contenedor/volumen/puerto/identidad aislados, fija `PATCH009_TEST_MODE=1` y una URL explícita de pruebas, lee la revisión Alembic y ejecuta pytest.
+- `scripts/migrate_phase2_test_db.ps1`: valida el mismo destino y ejecuta `alembic upgrade head` exclusivamente en la base aislada. Ejecutarlo solo cuando la migración de pruebas forme parte del alcance autorizado.
+- `scripts/start_patch009_web.ps1`: inicia FastAPI en modo de prueba contra la base aislada tras las verificaciones. Predetermina el puerto 18009; comprobar disponibilidad desde el mismo entorno de red antes de iniciar.
+- `app/core/test_db_safety.py`, `app/core/database.py` y `migrations/env.py`: barreras fail-closed para los flujos protegidos.
+
+No usar `docker-compose.yml` para ejecutar pruebas: declara el servicio local `db` en puerto 5432 y volumen `postgres_data`, que pertenece al entorno original/local. No copiar valores de `.env` a scripts ni al chat.
+
+## Estado operativo anotado (13-12-2026)
+
+- Docker Desktop aparecía con Engine running.
+- Contenedor aislado `rental-control-system-test-db`: activo, publica solo `127.0.0.1:55432` y usa el volumen dedicado esperado.
+- Contenedor original `rental-control-system-db-1`: activo y saludable en 5432. No se usó para ejecutar la aplicación ni pruebas.
+- Aplicación local: `http://127.0.0.1:18011`, dirigida al contenedor aislado. Confirmar que siga activa al retomar; no asumir persistencia de ese proceso entre sesiones.
+- No hay despliegue registrado.
+
+## Datos y archivos
+
+- `.env` contiene configuración local sensible: no leerlo para mostrar valores ni incluirlo en informes, paquetes o documentación.
+- `storage/` contiene archivos de la aplicación. No borrar contratos, recibos, fotos, datos ni respaldos como parte de limpieza rutinaria.
+- Los archivos `_backups/` y respaldos con sufijo `.backup_*` son evidencia/datos protegidos; no eliminarlos ni sobrescribirlos.
+
+## Incidentes y recuperación
+
+Si Docker Engine no responde, distinguir estado de la interfaz Docker Desktop del acceso del cliente Docker. Diagnosticar primero servicio/proceso, logs y disponibilidad del motor sin revelar secretos. No reiniciar ni recrear contenedores por defecto: confirmar su estado y preservar volúmenes. Si se requiere reinicio, limitarlo al componente que falle y nunca usar la base original para recuperar pruebas.
+
+### Estado observado 2026-12-14
+
+- En el primer intento el proceso restringido recibió acceso denegado al pipe. Con acceso de solo lectura autorizado se verificó Docker Engine 29.10.1 y la configuración de ambos contenedores.
+- Se inició solo `rental-control-system-test-db`: running, publica `127.0.0.1:55432`, usa `rental-control-system_test_postgres_data` y `pg_isready` responde. El contenedor original `rental-control-system-db-1` permanece exited, monta `rental-control-system_postgres_data` y no fue iniciado ni modificado.
+- La revisión Alembic `c1f3e5a7d902` y la suite 115/115 (última corrida: 20.26 s) se ejecutaron solo en `127.0.0.1:55432/alquileres_test` mediante scripts protegidos.
+- La configuración efectiva normal de la app es `localhost:5432/alquileres` (no se consultó ni se conectó); `app/core/database.py` ahora rechaza ese destino. La aplicación de revisión en `127.0.0.1:18009` no respondió en la última comprobación; intentos desde una sesión diferente informaron Uvicorn listo, pero no dejaron HTTP accesible. No afirmar disponibilidad mientras health no responda desde el navegador/host del usuario.
+- No hay despliegue registrado. El contenedor aislado de pruebas permanece activo; la app web no se verificó accesible en la última sesión.
+
+### Validación de remitente IMAP
+
+- `IMAP_TRUSTED_AUTHSERV_ID` está vacío por defecto; con ese valor los mensajes se guardan para revisión y nunca se auto-confirman.
+- Para habilitar auto-confirmación, el proveedor del buzón que recibe avisos bancarios aún no está confirmado. El Gmail del cliente para recibir reportes es otro flujo y no debe usarse como authserv-id IMAP. El resultado debe incluir `dmarc=pass` y `header.from` exactamente alineado con el dominio de `From`, además de allowlist y coincidencia exacta de contrato, referencia e importe.
+- Si no se confirma el saneamiento de encabezados o el authserv-id observado, mantener el valor vacío y usar revisión administrativa.
+
+### Correo saliente de reportes
+
+- Cada persona configura su propia dirección receptora desde el perfil. Gmail es un destino válido, no una cuenta que la persona deba conectar. No pedir contraseñas ni permisos OAuth de sus buzones.
+- El envío sale por el SMTP institucional configurado por el operador (`EMAIL_SMTP_HOST`, `EMAIL_SMTP_PORT`, `EMAIL_SMTP_USERNAME`, `EMAIL_SMTP_PASSWORD`, `EMAIL_FROM_ADDRESS`, `EMAIL_SMTP_USE_SSL`, `EMAIL_POLL_SECONDS`). Mantener secretos únicamente en el entorno seguro de ejecución, nunca en `.env.example`, documentación, scripts versionados ni informes.
+- El sistema no encola reportes sensibles para direcciones sin verificar. La cola `outbound_emails` es durable y reintenta fallos limitadamente. El cambio de destino cancela notificaciones y verificaciones pendientes del destino anterior.
+- `PATCH009_TEST_MODE=1` no inicia trabajadores de correo externos. Las pruebas del dispatcher sustituyen el transporte SMTP; no se envía correo real desde la suite.
+- Estado de validación 14-12-2026: SMTP no configurado en el entorno local. La migración `f6a2b8d4c901` y suite (117 passed en 22.01 s) usan exclusivamente la base aislada de pruebas. Antes de dar por operativa la entrega hay que configurar un remitente de plataforma y validar el mensaje de verificación y un reporte de extremo a extremo con buzones de prueba autorizados. IMAP de avisos bancarios es configuración separada.
+
+### Seguimiento operativo (14-12-2026)
+
+- Docker Engine 29.10.1 respondió. El contenedor de pruebas está activo y aislado en loopback `127.0.0.1:55432` con volumen `rental-control-system_test_postgres_data`. El contenedor original `rental-control-system-db-1` permanece Exited y su volumen `rental-control-system_postgres_data` separado. No iniciar/recrear ninguno durante pruebas.
+- Suite protegida más reciente: 118 passed en 22.13 s, solo `127.0.0.1:55432/alquileres_test`, revisión `f6a2b8d4c901`; no hubo migración en esa corrida.
+- La configuración normal de `DATABASE_URL` apunta a `localhost:5432/alquileres`; no conectarse. La aplicación bloquea ese destino y el script fija y verifica el destino de pruebas.
+- Estado SMTP/IMAP local no configurado; ningún correo externo fue enviado. Mantener cola SMTP sin despacho hasta que se configure el remitente global. Mantener la confirmación automática IMAP deshabilitada y los avisos en revisión hasta validar proveedor y autenticación confiable.
+- Edge cargó la pantalla de login en `127.0.0.1:18010`; no hubo sesión autenticada. Edge recibió `status=ok`, `database=ok` desde `/health`; la consulta directa de PowerShell expiró, mientras que los logs registraron la petición desde el navegador.
+
+### Cuenta administrativa central de correo
+
+Configurar la misma dirección administrativa en `EMAIL_SMTP_USERNAME`/`EMAIL_FROM_ADDRESS` e `IMAP_USERNAME`; completar servidor, puerto y autenticación con el mecanismo seguro que admita el proveedor. No usar las contraseñas de los destinatarios ni guardar secretos en documentación. La habilitación de SMTP no activa por sí sola auto-confirmación bancaria: primero confirmar que IMAP limpia encabezados falsificados y entrega `Authentication-Results` con un `authserv-id` estable. Hasta entonces mantener `IMAP_TRUSTED_AUTHSERV_ID` vacío y resolver avisos manualmente.
+
+### Resultado de pruebas reales SMTP/IMAP (14-12-2026)
+
+- SMTP real aceptó un mensaje neutro de prueba. IMAP Gmail autenticó y seleccionó INBOX en modo readonly; no se leyó cuerpo ni se cambió estado de mensaje.
+- Variables visibles (sin secretos): SMTP está listo para `smtp.gmail.com:587`; falta fijar explícitamente `EMAIL_FROM_ADDRESS`. El host IMAP efectivo sigue `imap.example.com`; corregirlo a `imap.gmail.com` antes de usar el worker.
+- La suite protegida pasó 118/118 en 22.88 s contra `127.0.0.1:55432/alquileres_test`, revisión `f6a2b8d4c901`, sin migraciones. Esas pruebas procesan avisos sintéticos; no tocaron la bandeja bancaria real.
+- No configurar `IMAP_TRUSTED_AUTHSERV_ID` hasta confirmar la frontera de autenticación y el mensaje legítimo del banco. La revisión manual sigue siendo el comportamiento seguro.
+
+### Estado local tras corregir IMAP_HOST (14-12-2026)
+
+- SMTP e IMAP autentican en Gmail con secretos presentes; login IMAP y selección readonly aprobados. SMTP aceptó el mensaje neutro previo. No se leyeron correos.
+- Suite protegida: 118 passed en 22.11 s contra la DB aislada, sin migraciones.
+- Reemplazar valores de ejemplo en `IMAP_ALLOWED_SENDERS` por el remitente bancario real autorizado. Validar `Authentication-Results` y authserv-id de un aviso de prueba antes de establecer `IMAP_TRUSTED_AUTHSERV_ID`. Mantener modo manual hasta entonces.
+
+### Revisión de encabezados de prueba autorizada
+
+- IMAP readonly + BODY.PEEK recuperó únicamente encabezados seleccionados. Ocho avisos recientes candidatos reportan SPF/DKIM/DMARC pass desde `mx.google.com`.
+- No se leyeron cuerpos ni adjuntos ni se modificó el buzón. No se consultó la base de datos.
+- La allowlist sigue siendo de ejemplo y no coincide; authserv-id no configurado. Mantener revisión administrativa hasta identificar el remitente bancario real y configurar ambos valores.
+
+### Remitente Bancolombia: encabezados verificados
+
+- 52 resultados por From exacto; se revisaron los 10 más recientes. Todos confirmaron From exacto y SPF/DKIM/DMARC pass en `mx.google.com`.
+- Lectura limitada a headers con BODY.PEEK/readonly: sin cuerpo, adjuntos ni cambios al buzón.
+- No se configuró aún la allowlist ni el authserv-id de confianza. Mantener la conciliación automática cerrada hasta completar el bloque sintético aislado.
+
+### Authserv Gmail validado en encabezados
+
+- Valor de `IMAP_TRUSTED_AUTHSERV_ID`: `mx.google.com`.
+- El validador del worker aceptó diez encabezados recientes; SPF/DKIM/DMARC pass y sin duplicados. IMAP usó readonly + BODY.PEEK; ninguna base de datos fue importada o consultada.
+- Aún no configurado en entorno; mantener auto-confirmación deshabilitada hasta actualizar allowlist y pasar prueba sintética aislada.
+
+## Cierre técnico local de Fase 3
+
+- SMTP Gmail real: aceptación del correo neutro de prueba. IMAP Gmail real: autenticación y selección readonly. El aviso Bancolombia se revisó por headers solamente; SPF/DKIM/DMARC y la función de confianza dieron pass.
+- El test sintético de persistencia ahora verifica el flujo de cabecera a conciliación exacta. Suite protegida: 118/118 en 22.28 s. Sin migraciones ni correo externo durante pytest.
+- La config específica del remitente local se conserva en `.env` local; respaldo cifrado DPAPI, secretos no registrados. Cada cliente debe colocar sus credenciales/host, allowlist y authserv en su instalación.
+- No procesar ni reconciliar la transferencia real. Sin cambios de producción. Mantener Git sin commit hasta separar parches mezclados.
+
+### Entrega de continuidad
+
+Se generó `deliverables/FASE3_CONTINUIDAD_20261214.zip`, instantánea completa de código con fuentes, pruebas, scripts y docs; se excluyeron `.env`, credenciales, datos, almacenamiento, respaldos, `.git` y entornos virtuales. El manifiesto documenta que es snapshot y contiene hash. Antes de producción, cada cliente deberá configurar su propia cuenta de correo y base.

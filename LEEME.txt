@@ -1,0 +1,23 @@
+FASE 2.1 - PARCHE 002: ESTADO ACTIVO/INACTIVO DE PROPIEDADES
+
+INSTRUCCIONES
+1. Extrae el ZIP.
+2. Copia las carpetas app, migrations y tests directamente sobre C:\\rental-control-system.
+3. Cuando Windows pregunte, selecciona "Reemplazar los archivos en el destino".
+4. No ejecutes ninguna migración todavía.
+
+ARCHIVOS INCLUIDOS
+- app/models/entities.py (modificado)
+- app/routers/admin.py (modificado; conserva el endpoint PUT del Parche 001)
+- app/schemas.py (modificado; conserva PropertyUpdate del Parche 001)
+- migrations/versions/a2f2c9d1b701_property_active_status.py (nuevo)
+- tests/test_phase2_property_status_schema.py (nuevo)
+
+COMPORTAMIENTO
+- Propiedades existentes recibirán is_active=TRUE cuando se aplique la migración.
+- Solo SUPER_ADMIN y ADMIN pueden cambiar el estado.
+- No permite desactivar una propiedad con contratos activos (HTTP 409).
+- No permite crear contratos nuevos sobre propiedades inactivas (HTTP 409).
+- Registra auditoría al activar o desactivar.
+- La migración es reversible.
+- El ZIP no contiene instaladores ni scripts y no modifica la base de datos al copiarlo.

@@ -1,0 +1,56 @@
+# Hoja de ruta
+
+## Estado
+
+| Fase | Área | Estado registrado | Límite / siguiente evidencia |
+|---|---|---|---|
+| 1 | Base de aplicación, autenticación, roles y seguridad | Implementada en el código y aceptada como base | Mantener regresión de autenticación, autorización y acceso a recursos |
+| 2 | Usuarios, propiedades, contratos, documentos y cargos | Implementada y validada en backend, frontend e integración aislada | Obligaciones se generan por acción admin; automatización mensual no documentada |
+| 3 | Finanzas | Funcionalidad financiera y correo saliente por destinatario implementados; suite HTTP/PostgreSQL aprobada; Fase 3 sigue abierta | Configurar SMTP de plataforma, verificar entrega externa, revisión bancaria y separar el parche |
+| 4+ | Por precisar | Sin plan de alcance confirmado en los documentos disponibles | Transcribir alcance aprobado del contexto maestro cuando corresponda |
+
+## Fase 3 — Finanzas (bloque actual)
+
+El contexto de continuidad menciona liquidación de cánones, saldos, mora configurable, conciliación y auditoría. El usuario definió tasa diaria porcentual por contrato sobre capital pendiente, simple/no capitalizable; empieza el día calendario posterior al vencimiento sin usar `grace_days`; el inquilino declara obligaciones/montos antes de pagar y solo remitente bancario autenticado más referencia e importe exactos auto-confirman; los demás casos se revisan manualmente. Los abonos se aplican primero a capital y la mora permanece separada. Cada usuario registra su dirección receptora para reportes y avisos según rol y recursos. No conecta su buzón ni entrega contraseña. El SMTP es global de plataforma y aún no está configurado en este entorno. Sigue pendiente validarlo; también identificar el buzón/proveedor bancario y su autenticación antes de habilitar auto-confirmación.
+
+1. Backend, persistencia, permisos por rol e interfaz tenant/admin implementados; contratos históricos sin términos financieros expresos quedan bloqueados para nuevas declaraciones hasta actualización contractual y PDF.
+2. Migraciones `c1f3e5a7d902` y `f6a2b8d4c901` aplicadas a la base aislada; suite protegida más reciente: 117 passed en 22.01 s. Docker Engine disponible; contenedor de pruebas activo y contenedor original detenido.
+3. La revisión administrativa exige referencia presente y exacta. Una referencia ausente produce 409 y no genera pago; la prueba HTTP real cubre este escenario.
+4. Edge mostró la interfaz autenticada en `127.0.0.1:18009`, incluido el módulo de correo por usuario; después el proceso dejó de responder; en la última comprobación Edge cargó la pantalla de login en `127.0.0.1:18010`, sin validar un flujo autenticado. SMTP no está configurado: el worker de correo real y el mensaje de verificación aún no se han probado con proveedor externo. El encabezado `From` permitido no acredita autenticidad criptográfica. La auto-confirmación queda bloqueada por defecto sin `IMAP_TRUSTED_AUTHSERV_ID`; antes de configurarlo en producción, confirmar authserv-id real y saneamiento de encabezados. Si no existe esa garantía, mantener revisión manual.
+5. Separar el parche antes de commit/push. El árbol contiene trabajo previo sin commit, incluidas dependencias de Fase 2; no enviar un commit mezclado.
+
+## Criterio común de cierre de fase
+
+- Requisitos funcionales acordados y criterios de aceptación trazables.
+- Backend y frontend utilizables por los roles previstos.
+- Persistencia y migraciones verificadas únicamente en base autorizada de pruebas.
+- Pruebas de unidad/mock separadas de integración HTTP/persistencia real, con resultados y límites documentados.
+- Recorrido de interfaz comprobado o limitaciones visuales explicitadas.
+- Seguridad, auditoría y regresión revisadas.
+- Documentación de continuidad actualizada; no hacer commit, push o despliegue sin autorización.
+
+6. Validación de seguimiento del 14-12-2026: **118 pruebas aprobadas** por el script protegido en 22.13 s; revisión `f6a2b8d4c901`, sin migración en esta corrida. `compileall`, sintaxis JS y diff-check aprobados. Docker y volumen de pruebas comprobados; base original detenida y sin acceso. Edge cargó login local y `/health` devolvió `status=ok`, `database=ok`; no se revisó sesión autenticada en esta corrida.
+7. Bloqueos para cerrar: SMTP de plataforma aún no está configurado y no se validó entrega real; proveedor IMAP bancario y authserv-id confiable aún no están confirmados/configurados, así que la conciliación automática se mantiene cerrada y los avisos requieren revisión admin. No solicitar ni almacenar credenciales Gmail de usuarios.
+8. Git continúa en `feature/fase2-propiedades`, HEAD `f563109`, con cambios de varias fases mezclados. No commit/push ni despliegue. Separar alcance incremental antes de publicar.
+
+9. Decisión confirmada por el usuario: una sola cuenta de correo administrativa servirá como remitente SMTP y buzón IMAP para avisos bancarios. Las direcciones de los demás usuarios son solo destinos. Las variables de cada protocolo se configuran por separado para apuntar a la misma cuenta. SMTP e IMAP siguen sin credenciales/configuración local; Fase 3 permanece abierta hasta la validación externa segura.
+
+10. Validación real limitada (14-12-2026): SMTP Gmail aceptó mensaje neutro; IMAP autenticó en `imap.gmail.com` con selección readonly sin inspeccionar correos. La suite aislada pasó 118/118 en 22.88 s, sin migración y con aviso sintético. La configuración efectiva de la app aún conserva `IMAP_HOST=imap.example.com`, `EMAIL_FROM_ADDRESS` vacío y authserv-id no configurado; por eso el circuito bancario real no queda habilitado. Cada cliente aporta credenciales SMTP/IMAP por instalación y datos verificados del remitente bancario. La Fase 3 permanece abierta.
+
+11. Revisión posterior: `IMAP_HOST` efectivo ya es Gmail; conexión autenticada y selección de carpeta readonly OK. SMTP previamente aceptó mensaje neutro. Suite protegida 118/118, 22.11 s, sin migración. `IMAP_ALLOWED_SENDERS` todavía tiene valores de ejemplo y `IMAP_TRUSTED_AUTHSERV_ID` está vacío; no se procesó correo real de banco y la fase permanece abierta hasta validar ese flujo. Sin cambios a producción ni credenciales.
+
+12. Revisión autorizada readonly de encabezados: ocho candidatos recientes reportaron SPF/DKIM/DMARC pass desde `mx.google.com`. No se mostraron ni guardaron datos personales, y no se alteró el buzón. Allowlist de banco aún placeholder y authserv-id sin configurar; conciliación automática sigue cerrada.
+
+13. El usuario identificó el remitente bancario y los 10 encabezados recientes verificados con From exacto muestran SPF/DKIM/DMARC pass desde `mx.google.com`. Sin cuerpo/adjuntos, cambios al buzón o escritura en base. Allowlist/authserv aún no habilitados; pendiente validación sintética aislada antes de activar conciliación automática.
+
+14. Authserv del buzón Gmail verificado: `mx.google.com`; validador del worker pasó 10/10 encabezados recientes sin duplicados. No cuerpos, adjuntos, escritura a correo ni bases de datos. Valor documentado, todavía no aplicado a configuración; el siguiente paso es allowlist y prueba sintética aislada.
+
+15. Cierre de validación técnica local Fase 3: SMTP aceptó correo neutro, IMAP readonly OK y diez headers del remitente bancario verificados SPF/DKIM/DMARC y authserv. El flujo sintético completo de autorización/conciliación/persistencia pasa. Suite final 118/118 en 22.28 s, únicamente DB aislada y sin migraciones. Sin procesamiento de correo ni pago real. Queda pendiente separar el árbol de Git para commit/push; la configuración de credenciales y remitentes debe repetirse por cliente.
+
+## Paquete de continuidad Fase 4
+
+La instantánea de código está en `deliverables/FASE3_CONTINUIDAD_20261214.zip`. El paquete excluye `.env`, secretos, datos, respaldos y entornos virtuales; contiene un manifiesto y no es un parche diferencial. Usar código y documentación incluidos como contexto de continuidad. La rama local sigue mezclando cambios y no hay commit/push.
+
+## Continuidad Git y siguiente fase (14-12-2026)
+
+El trabajo pendiente que combina entregables de Fase 2 y Fase 3 se publicará mediante un único commit consolidado, autorizado por el usuario. Se conserva el handoff ZIP de Fase 3; secretos locales, respaldos, datos y paquetes históricos de validación quedan fuera del repositorio. Tras confirmar el push de la rama actual, el siguiente objetivo autorizado es iniciar Fase 4. No se ejecutaron pruebas ni operaciones de base de datos al preparar la publicación.

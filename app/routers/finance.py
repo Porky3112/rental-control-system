@@ -1,0 +1,452 @@
+"""Financial obligation balances and payment reconciliation endpoints."""
+
+from datetime import datetime, timezone
+from decimal import Decimal
+
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.database import get_db
+from app.dependencies import current_user, require_roles
+from app.models.entities import (
+    AuditEvent,
+    BankPaymentNotice,
+    Contract,
+    MonthlyObligation,
+    Payment,
+    PaymentAllocation,
+    PaymentIntent,
+    PaymentIntentAllocation,
+    PaymentStatus,
+    Property,
+    Role,
+    User,
+)
+from app.schemas import (
+    BankNoticeMatch,
+    BankNoticeReject,
+    PaymentAllocationUpdate,
+    PaymentIntentConfirm,
+    PaymentIntentCreate,
+)
+from app.services.finance import (
+    confirm_payment_intent,
+    create_payment_intent,
+    local_day,
+    money,
+    obligation_balance,
+)
+
+
+router = APIRouter(prefix="/api/finance", tags=["Finanzas"])
+admin = require_roles(Role.SUPER_ADMIN, Role.ADMIN)
+
+
+async def _legacy_unallocated_count(db: AsyncSession, contract_id: int) -> int:
+    allocated = select(PaymentAllocation.id).where(PaymentAllocation.payment_id == Payment.id).exists()
+    return int(
+        await db.scalar(
+            select(func.count(Payment.id)).where(
+                Payment.contract_id == contract_id,
+                Payment.status == PaymentStatus.PAID,
+                ~allocated,
+            )
+        )
+        or 0
+    )
+
+
+@router.get("/obligations")
+async def financial_obligations(
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
+):
+    statement = (
+        select(MonthlyObligation, Contract, Property)
+        .join(Contract, Contract.id == MonthlyObligation.contract_id)
+        .join(Property, Property.id == Contract.property_id)
+    )
+    if user.role == Role.OWNER:
+        statement = statement.where(Property.owner_id == user.id)
+    elif user.role == Role.TENANT:
+        statement = statement.where(Contract.tenant_id == user.id)
+    elif user.role not in {Role.ADMIN, Role.SUPER_ADMIN}:
+        raise HTTPException(403, "Sin acceso a obligaciones")
+
+    rows = (
+        await db.execute(
+            statement.order_by(
+                MonthlyObligation.period_year.desc(),
+                MonthlyObligation.period_month.desc(),
+                MonthlyObligation.due_date,
+            )
+        )
+    ).all()
+    legacy_counts = {}
+    result = []
+    for obligation, contract, prop in rows:
+        balance = await obligation_balance(db, obligation)
+        if contract.id not in legacy_counts:
+            legacy_counts[contract.id] = await _legacy_unallocated_count(db, contract.id)
+        result.append(
+            {
+                "id": obligation.id,
+                "contract_id": contract.id,
+                "property": prop.name,
+                "tenant_id": contract.tenant_id,
+                "year": obligation.period_year,
+                "month": obligation.period_month,
+                "due_date": obligation.due_date.isoformat(),
+                "amount": str(obligation.amount),
+                "details": obligation.details,
+                "principal_outstanding": str(balance["principal_outstanding"]),
+                "late_fee_accrued": str(balance["late_fee_accrued"]),
+                "late_fee_outstanding": str(balance["late_fee_outstanding"]),
+                "total_outstanding": str(balance["total_outstanding"]),
+                "reserved_amount": str(balance["reserved_amount"]),
+                "available_to_pay": str(balance["available_to_pay"]),
+                "late_days": balance["late_days"],
+                "has_unallocated_payments": legacy_counts[contract.id] > 0,
+            }
+        )
+    return result
+
+
+@router.post("/payment-intents")
+async def create_intent(
+    data: PaymentIntentCreate,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(require_roles(Role.TENANT)),
+):
+    intent = await create_payment_intent(db, data=data, tenant=user)
+    allocations = (
+        await db.scalars(
+            select(PaymentIntentAllocation)
+            .where(PaymentIntentAllocation.intent_id == intent.id)
+            .order_by(PaymentIntentAllocation.obligation_id)
+        )
+    ).all()
+    return {
+        "id": intent.id,
+        "contract_id": intent.contract_id,
+        "reference": intent.reference,
+        "amount": str(intent.amount),
+        "status": intent.status,
+        "created_at": intent.created_at.isoformat(),
+        "allocations": [
+            {"obligation_id": row.obligation_id, "amount": str(row.amount)} for row in allocations
+        ],
+    }
+
+
+@router.get("/payment-intents")
+async def list_intents(
+    status: str | None = None,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
+):
+    statement = select(PaymentIntent, Contract, Property).join(
+        Contract, Contract.id == PaymentIntent.contract_id
+    ).join(Property, Property.id == Contract.property_id)
+    if user.role == Role.TENANT:
+        statement = statement.where(PaymentIntent.tenant_id == user.id)
+    elif user.role == Role.OWNER:
+        statement = statement.where(Property.owner_id == user.id)
+    elif user.role not in {Role.ADMIN, Role.SUPER_ADMIN}:
+        raise HTTPException(403, "Sin acceso a declaraciones de pago")
+    if status is not None:
+        if status not in {"pending", "confirmed", "cancelled"}:
+            raise HTTPException(422, "Estado de declaración no válido")
+        statement = statement.where(PaymentIntent.status == status)
+
+    rows = (
+        await db.execute(statement.order_by(PaymentIntent.created_at.desc(), PaymentIntent.id.desc()))
+    ).all()
+    result = []
+    for intent, contract, prop in rows:
+        allocations = (
+            await db.scalars(
+                select(PaymentIntentAllocation)
+                .where(PaymentIntentAllocation.intent_id == intent.id)
+                .order_by(PaymentIntentAllocation.obligation_id)
+            )
+        ).all()
+        result.append(
+            {
+                "id": intent.id,
+                "contract_id": intent.contract_id,
+                "tenant_id": intent.tenant_id,
+                "property": prop.name,
+                "reference": intent.reference,
+                "amount": str(intent.amount),
+                "status": intent.status,
+                "created_at": intent.created_at.isoformat(),
+                "confirmed_at": intent.confirmed_at.isoformat() if intent.confirmed_at else None,
+                "payment_id": intent.payment_id,
+                "allocations": [
+                    {"obligation_id": row.obligation_id, "amount": str(row.amount)}
+                    for row in allocations
+                ],
+            }
+        )
+    return result
+
+
+@router.delete("/payment-intents/{intent_id}")
+async def cancel_intent(
+    intent_id: int,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(current_user),
+):
+    intent = await db.scalar(select(PaymentIntent).where(PaymentIntent.id == intent_id).with_for_update())
+    if intent is None:
+        raise HTTPException(404, "Declaración de pago no encontrada")
+    if user.role not in {Role.ADMIN, Role.SUPER_ADMIN} and not (
+        user.role == Role.TENANT and intent.tenant_id == user.id
+    ):
+        raise HTTPException(404, "Declaración de pago no encontrada")
+    if intent.status != "pending":
+        raise HTTPException(409, "Solo se puede cancelar una declaración pendiente")
+    intent.status = "cancelled"
+    db.add(
+        AuditEvent(
+            actor_id=user.id,
+            entity_type="payment_intent",
+            entity_id=str(intent.id),
+            action="payment_intent.cancelled",
+            details={"reference": intent.reference},
+        )
+    )
+    await db.commit()
+    return {"id": intent.id, "status": intent.status}
+
+
+@router.post("/payment-intents/{intent_id}/confirm")
+async def confirm_intent_manually(
+    intent_id: int,
+    data: PaymentIntentConfirm,
+    db: AsyncSession = Depends(get_db),
+    actor: User = Depends(admin),
+):
+    intent = await db.get(PaymentIntent, intent_id)
+    if intent is None:
+        raise HTTPException(404, "Declaración de pago no encontrada")
+    payment = await confirm_payment_intent(
+        db,
+        intent=intent,
+        paid_at=data.paid_at,
+        actor=actor,
+        source="manual",
+        external_id=f"intent-{intent.reference}",
+    )
+    return {"id": payment.id, "status": payment.status.value, "receipt": f"/api/payments/{payment.id}/receipt"}
+
+
+@router.get("/bank-notices")
+async def list_bank_notices(
+    status: str = "pending",
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(admin),
+):
+    if status not in {"pending", "matched", "rejected"}:
+        raise HTTPException(422, "Estado de aviso bancario no válido")
+    rows = (
+        await db.scalars(
+            select(BankPaymentNotice)
+            .where(BankPaymentNotice.status == status)
+            .order_by(BankPaymentNotice.created_at.desc(), BankPaymentNotice.id.desc())
+            .limit(200)
+        )
+    ).all()
+    return [
+        {
+            "id": row.id,
+            "sender": row.sender,
+            "subject": row.subject,
+            "contract_id": row.contract_id,
+            "amount": str(row.amount) if row.amount is not None else None,
+            "reference": row.reference,
+            "paid_at": row.paid_at.isoformat() if row.paid_at else None,
+            "status": row.status,
+            "review_reason": row.review_reason,
+            "created_at": row.created_at.isoformat(),
+        }
+        for row in rows
+    ]
+
+
+@router.post("/bank-notices/{notice_id}/match")
+async def match_bank_notice(
+    notice_id: int,
+    data: BankNoticeMatch,
+    db: AsyncSession = Depends(get_db),
+    actor: User = Depends(admin),
+):
+    notice = await db.scalar(
+        select(BankPaymentNotice).where(BankPaymentNotice.id == notice_id).with_for_update()
+    )
+    if notice is None:
+        raise HTTPException(404, "Aviso bancario no encontrado")
+    if notice.status != "pending":
+        raise HTTPException(409, "El aviso ya fue revisado")
+    if notice.amount is None or notice.contract_id is None or notice.paid_at is None:
+        raise HTTPException(422, "El aviso no contiene datos suficientes para una asignación segura")
+    intent = await db.scalar(
+        select(PaymentIntent).where(PaymentIntent.id == data.intent_id).with_for_update()
+    )
+    if intent is None or intent.status != "pending":
+        raise HTTPException(404, "Declaración pendiente no encontrada")
+    if intent.contract_id != notice.contract_id or money(Decimal(intent.amount)) != money(Decimal(notice.amount)):
+        raise HTTPException(409, "Contrato o importe no coinciden con la declaración")
+    if not notice.reference or notice.reference != intent.reference:
+        raise HTTPException(409, "La referencia del aviso no coincide con la declaración")
+    payment = await confirm_payment_intent(
+        db,
+        intent=intent,
+        paid_at=notice.paid_at,
+        actor=actor,
+        source="manual_review",
+        external_id=f"notice-{notice.fingerprint}",
+        raw={"sender": notice.sender, "subject": notice.subject},
+        notice=notice,
+    )
+    return {"notice_id": notice.id, "payment_id": payment.id, "status": notice.status, "receipt": f"/api/payments/{payment.id}/receipt"}
+
+
+@router.post("/bank-notices/{notice_id}/reject")
+async def reject_bank_notice(
+    notice_id: int,
+    data: BankNoticeReject,
+    db: AsyncSession = Depends(get_db),
+    actor: User = Depends(admin),
+):
+    notice = await db.scalar(
+        select(BankPaymentNotice).where(BankPaymentNotice.id == notice_id).with_for_update()
+    )
+    if notice is None:
+        raise HTTPException(404, "Aviso bancario no encontrado")
+    if notice.status != "pending":
+        raise HTTPException(409, "El aviso ya fue revisado")
+    notice.status = "rejected"
+    notice.review_reason = data.reason
+    db.add(
+        AuditEvent(
+            actor_id=actor.id,
+            entity_type="bank_payment_notice",
+            entity_id=str(notice.id),
+            action="bank_payment_notice.rejected",
+            details={"reason": data.reason, "fingerprint": notice.fingerprint},
+        )
+    )
+    await db.commit()
+    return {"id": notice.id, "status": notice.status}
+
+
+@router.get("/unallocated-payments")
+async def list_unallocated_payments(
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(admin),
+):
+    allocated = select(PaymentAllocation.id).where(PaymentAllocation.payment_id == Payment.id).exists()
+    rows = (
+        await db.scalars(
+            select(Payment)
+            .where(Payment.status == PaymentStatus.PAID, ~allocated)
+            .order_by(Payment.paid_at, Payment.id)
+            .limit(200)
+        )
+    ).all()
+    result = []
+    for payment in rows:
+        contract = await db.get(Contract, payment.contract_id)
+        prop = await db.get(Property, contract.property_id) if contract else None
+        result.append(
+            {
+                "id": payment.id,
+                "contract_id": payment.contract_id,
+                "property": prop.name if prop else "",
+                "amount": str(payment.amount),
+                "paid_at": payment.paid_at.isoformat(),
+                "reference": payment.reference,
+                "source": payment.source,
+            }
+        )
+    return result
+
+
+@router.post("/unallocated-payments/{payment_id}/allocate")
+async def allocate_legacy_payment(
+    payment_id: int,
+    data: PaymentAllocationUpdate,
+    db: AsyncSession = Depends(get_db),
+    actor: User = Depends(admin),
+):
+    payment = await db.scalar(select(Payment).where(Payment.id == payment_id).with_for_update())
+    if payment is None or payment.status != PaymentStatus.PAID:
+        raise HTTPException(404, "Pago no disponible para asignación")
+    existing = await db.scalar(
+        select(PaymentAllocation.id).where(PaymentAllocation.payment_id == payment.id)
+    )
+    if existing:
+        raise HTTPException(409, "El pago ya tiene asignaciones")
+
+    contract = await db.get(Contract, payment.contract_id)
+    if contract is None:
+        raise HTTPException(409, "Contrato asociado no encontrado")
+    if contract.payment_allocation_order is None:
+        raise HTTPException(409, "El contrato debe actualizarse y registrar la imputación de abonos antes de asignar el pago")
+    if contract.late_fee_enabled and contract.late_fee_daily_rate is None:
+        raise HTTPException(409, "El contrato debe actualizarse con su tasa diaria de mora antes de asignar el pago")
+    total = money(sum((Decimal(row.amount) for row in data.allocations), Decimal("0")))
+    if total != money(Decimal(payment.amount)):
+        raise HTTPException(422, "La suma de asignaciones debe coincidir con el valor del pago")
+
+    created = []
+    payment_day = local_day(payment.paid_at)
+    for requested in sorted(data.allocations, key=lambda item: item.obligation_id):
+        obligation = await db.scalar(
+            select(MonthlyObligation)
+            .where(
+                MonthlyObligation.id == requested.obligation_id,
+                MonthlyObligation.contract_id == payment.contract_id,
+            )
+            .with_for_update()
+        )
+        if obligation is None:
+            raise HTTPException(404, "Obligación no encontrada en el contrato del pago")
+        balance = await obligation_balance(db, obligation, as_of=payment_day, include_reservations=True)
+        amount = money(Decimal(requested.amount))
+        if amount > balance["total_outstanding"]:
+            raise HTTPException(409, "La asignación supera el saldo pendiente de la obligación")
+        principal_amount = min(amount, balance["principal_outstanding"])
+        fee_amount = min(amount - principal_amount, balance["late_fee_outstanding"])
+        if money(principal_amount + fee_amount) != amount:
+            raise HTTPException(409, "No fue posible distribuir la asignación en los saldos")
+        created.append(
+            PaymentAllocation(
+                payment_id=payment.id,
+                obligation_id=obligation.id,
+                amount=amount,
+                principal_amount=money(principal_amount),
+                late_fee_amount=money(fee_amount),
+            )
+        )
+
+    db.add_all(created)
+    db.add(
+        AuditEvent(
+            actor_id=actor.id,
+            entity_type="payment",
+            entity_id=str(payment.id),
+            action="payment.allocations_reconciled",
+            details={
+                "allocations": [
+                    {"obligation_id": row.obligation_id, "amount": str(row.amount)}
+                    for row in created
+                ]
+            },
+        )
+    )
+    await db.commit()
+    return {"payment_id": payment.id, "allocated": str(total)}

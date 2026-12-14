@@ -1,0 +1,170 @@
+# Historial de cambios y validación
+
+Este documento registra resultados observados; no sustituye `git log`, `git status` ni los informes técnicos. No registra secretos.
+
+## 2026-12-13 — Continuidad de Fases 1 y 2; aceptación de PATCH 009/010
+
+- **Alcance funcional presente:** gestión de usuarios con límites por rol, identidad enmascarada y desactivación lógica; gestión de propiedades y fotos; contratos y PDF; conceptos y cargos; panel de inquilino/propietario; obligaciones mensuales.
+- **Decisiones:** fecha elegible para cargos únicos; configuración por contrato de mes parcial completo o prorrateo por días (predeterminado mes completo); obligaciones generadas por acción administrativa e idempotentes.
+- **Pruebas reportadas al cierre del bloque:** suite protegida HTTP/integración con PostgreSQL real, 110 pasadas en 17.05 s. Ejecución dirigida solo a `127.0.0.1:55432/alquileres_test`. También se reportaron `node --check` para los módulos web, `python -m compileall` y `git diff --check` aprobados.
+- **Migración de pruebas:** `a71f2d8c9b30` aplicada a la base aislada. No aplicar esta ni otra migración a la base original.
+- **UI:** aplicación local servida desde `127.0.0.1:18011` y acceso de la cuenta admin de prueba comprobado. Es un entorno local conectado a datos desechables, no un despliegue.
+- **PATCH 009:** aceptación del usuario registrada en `PATCH009_CONTINUIDAD.txt`.
+- **PATCH 010:** aceptación del usuario registrada; se refiere al bloque de estabilización UTC y compatibilidad de pruebas. No introduce funciones de Fase 3.
+- **Archivos funcionales de Fase 2 destacados:** `app/models/entities.py`, `app/schemas.py`, routers `admin.py`, `property_admin.py`, `contracts.py`, `obligations.py`, `app/main.py`, módulos estáticos, migración `a71f2d8c9b30` y pruebas `tests/integration/`.
+- **Pendiente:** conservar generación mensual como acción manual hasta implementar un planificador; liquidación, saldos, mora aplicada y conciliación son parte del trabajo financiero por definir en Fase 3. Revisar y armonizar el README histórico.
+- **Git/deploy:** HEAD observado `f563109`; rama `feature/fase2-propiedades`, con cambios locales previos y archivos no rastreados. No se hizo commit/push ni despliegue.
+
+## 2026-12-13 — Fase 3 acordada, no iniciada
+
+El siguiente objetivo acordado es **Finanzas**. El alcance inicial citado en la continuidad del proyecto incluye liquidación de cánones, saldos, mora configurable, conciliación y auditoría. Primer paso: inspección de la implementación financiera existente en backend, frontend y modelos; después, convertir brechas confirmadas en un parche pequeño y completo de extremo a extremo. No marcar Fase 3 como iniciada hasta recibir la indicación del usuario.
+
+## 2026-12-13 — Instrucción Git para el próximo cierre
+
+El usuario pidió mantener **un commit y push por cada parche terminado**, sin acumular parches. Antes de cada envío, inspeccionar rama, upstream y diff; incluir solo el alcance del parche y preservar/excluir respaldos, datos y secretos. Esta instrucción no significa que el bloque documental actual ya esté committed/pushed ni autoriza un despliegue.
+
+## 2026-12-14 — Inicio del diagnóstico de Fase 3 (sin cambios de producto)
+
+- **Estado:** Fase 3 autorizada e iniciada en diagnóstico. Rama observada `feature/fase2-propiedades`, HEAD `f563109`, upstream alineado; permanecen modificaciones y archivos no rastreados de Fase 2/PATCH 009/010. Preservarlos y no agruparlos con commits de Fase 3.
+- **Pagos:** `Payment` solo referencia `Contract`; no se vincula a `MonthlyObligation` ni tiene asignaciones. `POST /api/payments` registra directamente como `PAID`, solo desde endpoint administrativo. La pantalla no ofrece un formulario para registrar pagos.
+- **Saldos:** las obligaciones guardan importe, periodo y vencimiento, pero carecen de estado, pagos aplicados, saldo, mora calculada o historial de liquidación.
+- **Mora:** `grace_days`, `late_fee_enabled`, `late_fee_type` y `late_fee_value` se almacenan, validan y aparecen en PDF/UI; no hay cálculo financiero ni cargo de mora persistido.
+- **Conciliación:** el worker IMAP admite un formato canónico de ejemplo y marca automáticamente `PAID` cuando el importe coincide exactamente con el canon; no concilia cargos adicionales, periodos, obligaciones o saldos.
+- **Auditoría y datos:** `register_payment()` crea un evento sin `actor_id`; el endpoint manual incluye el ID de actor dentro de `raw`, y `GET /api/payments` expone `raw_notification`, cuyo contenido puede incluir cuerpo de correo.
+- **Pruebas:** se encontraron pruebas de esquema y alcance de consulta con mocks; no se encontró una prueba HTTP/persistencia específica de registro, conciliación, asignación o saldo de pagos.
+- **Decisiones pendientes preguntadas al usuario:** asignación manual frente a antigüedad automática y reglas para abonos; mora única frente a recurrente; confirmación administrativa frente a autoaplicación de avisos bancarios.
+- **Acciones de este diagnóstico:** solo lecturas de repositorio/documentación. No se ejecutaron pytest, SQL, migraciones ni se modificó ninguna base de datos. No hay implementación financiera de Fase 3 todavía.
+- **Siguiente paso:** incorporar las reglas funcionales confirmadas, diseñar el primer parche de extremo a extremo y probarlo exclusivamente contra la base PostgreSQL aislada. Commit y push por parche terminado, separando el trabajo previo no confirmado.
+
+### Decisiones iniciales del usuario (14-12-2026)
+
+- El correo bancario auto-confirma solo cuando el remitente está validado y existe coincidencia exacta; los casos no coincidentes quedan pendientes.
+- Se permiten abonos parciales y el usuario elige qué obligaciones/montos abonará.
+- La mora es porcentual y se mide por día calendario una vez superado el día de pago.
+- Precisión posterior: la tasa diaria queda configurable por contrato, se calcula de forma simple sobre capital pendiente, sin capitalización; empieza el día calendario siguiente al vencimiento e ignora `grace_days`. El inquilino declara en la app las obligaciones y los montos de sus abonos antes de pagar. La referencia única y el importe exacto, con remitente validado, permiten confirmación automática; las notificaciones no coincidentes quedan en revisión administrativa.
+- El usuario definió que los abonos se aplican primero a capital; la mora acumulada permanece separada y no capitalizable.
+- Precaución normativa: la Superintendencia Financiera describe límites para intereses moratorios ligados al IBC y al artículo 884 del Código de Comercio ([SFC](https://www.superfinanciera.gov.co/preguntas-frecuentes/12/12-tasas-de-interes/)). No se concluye automáticamente que esa clasificación o tope aplique igual a cualquier penalidad de arrendamiento; no fijar tasa ni regla legal en código sin validar el criterio aplicable al contrato.
+- Sobre imputación de pagos, una fuente oficial que cita el artículo 1653 del Código Civil indica la regla general de imputar primero a intereses y después a capital, salvo aceptación expresa de imputar a capital ([Consejo de Estado / Función Pública](https://www.funcionpublica.gov.co/eva/gestornormativo/norma.php?i=22026)). La regla del producto será capital primero conforme a la decisión del usuario; los documentos de nuevos contratos deben dejar constancia expresa. Preservar sin cambios los contratos ya firmados hasta que exista actualización contractual autorizada.
+- No se cambió código ni se ejecutaron pruebas, migraciones o consultas de base al registrar estas decisiones.
+
+## Evidencia histórica previa
+
+- Los informes `validation_reports/PATCH010_ESTABILIZACION_20261213.txt` y `PATCH009_INFRA_HTTP_20261213.txt` conservan ejecuciones previas con 108 pasadas (y una ejecución anterior con 102). Son resultados anteriores al último bloque de Fase 2; no deben confundirse con la ejecución más reciente reportada de 110 pasadas.
+- `PATCH009_CONTINUIDAD.txt` mantiene el detalle de las decisiones e hitos originales de PATCH 009/010.
+
+## 2026-12-14 — Fase 3, primer bloque implementado y validado (parche sigue abierto)
+
+- **Alcance preparado:** modelos/migración para mora diaria, declaraciones, referencias y asignaciones; endpoints financieros; saldo y reservas; aplicación capital primero con mora separada; revisión/conciliación IMAP; asignación de pagos históricos; interfaz de inquilino y administración. Los listados no devuelven `raw_notification`, la auditoría manual identifica actor y `database.py` rechaza el destino local original.
+- **Prueba añadida:** `tests/integration/test_phase3_finance_http.py` cubre HTTP/persistencia, permisos, cálculo de mora, aplicación capital-first, remitente exacto y aviso pendiente. Solo reemplaza la escritura del PDF para no dejar artefactos; PostgreSQL permanece real.
+- **Verificación ejecutada:** revisión `c1f3e5a7d902` aplicada por `scripts/migrate_phase2_test_db.ps1`; suite `scripts/run_patch009_integration.ps1`: **114 passed en 19.55 s**. Incluye HTTP/PostgreSQL real, autenticación/roles, saldos, asignaciones, confirmación exacta IMAP, parser, cláusula PDF y smoke estático del frontend. `compileall`, `node --check`, 9 rutas OpenAPI y `git diff --check` también pasaron.
+- **HTTP/UI:** health check de la aplicación local en `127.0.0.1:18009` confirmó app y base; Edge mostró la pantalla login con CSS servido. No se automatizó autenticación, por lo que no se hizo revisión visual de paneles autenticados.
+- **Docker/datos:** Engine 29.10.1; `rental-control-system-test-db` corre con el volumen dedicado y publicación exclusiva `127.0.0.1:55432`; el contenedor original continúa detenido con volumen separado. Migración y pruebas afectaron solo la base aislada autorizada; no hubo conexión a la original.
+- **Configuración efectiva observada (sin credenciales):** `localhost:5432/alquileres`; el guard añadido bloquea el uso desde la aplicación. Las herramientas de prueba solo pueden iniciar con URL explícita y validada de la base aislada.
+- **Riesgo:** la configuración antigua de mora no se traduce a tasa diaria. Contratos históricos sin tasa/imputación nuevas requieren actualización administrativa y PDF antes de aceptar declaraciones; no alterar términos históricos de forma silenciosa.
+- **Riesgo IMAP:** la lista de permitidos valida el texto de `From`, no autenticidad criptográfica del emisor. Antes de habilitar auto-confirmación en producción debe agregarse validación confiable de firma/autenticación del proveedor; mientras tanto, es una integración de desarrollo y no prueba bancaria definitiva.
+- **Archivos de Fase 3 preparados:** `app/main.py`, `app/models/entities.py`, `app/schemas.py`, `app/routers/admin.py`, `app/routers/contracts.py`, `app/routers/payments.py`, `app/routers/finance.py`, `app/services/contract_documents.py`, `app/services/finance.py`, `app/services/imap_worker.py`, `app/services/payments.py`, `app/static/app.js`, `app/static/contracts.js`, `app/static/index.html`, `migrations/versions/c1f3e5a7d902_phase3_payment_intents.py` y `tests/integration/test_phase3_finance_http.py`. Varios archivos mezclan cambios anteriores; revisar hunks antes de separar o enviar.
+- **Git/despliegue:** rama `feature/fase2-propiedades`, HEAD `f563109` y upstream alineado al comienzo del bloque. Árbol ya mezclaba cambios previos no publicados. Sin commit, push ni despliegue.
+- **Siguiente:** completar revisión visual autenticada y evaluación final del flujo IMAP; separar los cambios Fase 3 de los cambios previos no publicados antes de cerrar/commitear. El servidor y el contenedor aislados quedan activos para revisión local.
+
+## 2026-12-14 — Revisión de cierre Fase 3 (parche abierto)
+
+- **Corrección:** la revisión administrativa de avisos ahora exige referencia presente y coincidente exactamente con la declaración; sin referencia se responde 409 y no se registra el pago.
+- **Prueba:** ampliada la integración HTTP/PostgreSQL real con el caso sin referencia.
+- **Verificación:** `scripts/run_patch009_integration.ps1`: **114 passed en 20.59 s**, exclusivamente contra `127.0.0.1:55432/alquileres_test`, revisión `c1f3e5a7d902`. Engine disponible, contenedor de pruebas aislado activo, contenedor original detenido y sin tocar. Se intentó iniciar la aplicación web de revisión; aunque Uvicorn informó arranque completo, la conexión HTTP no quedó disponible desde otra sesión, por lo que no se afirma que la app siga activa.
+- **Pendiente:** revisión visual autenticada; confirmar authserv-id y saneamiento de encabezados en un mensaje real antes de habilitar auto-confirmación en producción; separar archivos de Fase 3 del trabajo anterior mezclado antes de commit/push. Sin commit, push ni despliegue.
+
+## Plantilla para cierres siguientes
+
+Para cada cierre, registrar fecha, fase/parche, alcance terminado, pruebas y resultado exacto, archivos nuevos/modificados, decisión funcional, versión/despliegue (o “no aplica”), pendientes, estado de Git y objetivo siguiente. Distinguir claramente pruebas con mocks, HTTP/persistencia real y revisión manual de interfaz.
+
+## 2026-12-14 — Protección de auto-confirmación IMAP (Fase 3 abierta)
+
+- **Cambio:** se añadió `IMAP_TRUSTED_AUTHSERV_ID`, vacío por defecto. El worker requiere allowlist `From`, DMARC pass en `Authentication-Results` de ese authserv-id, dominio `header.from` exactamente alineado y coincidencia de la declaración (contrato, referencia e importe). Sin resultado confiable, el aviso permanece pendiente.
+- **Cobertura añadida:** aceptación/rechazo de DMARC pass, authserv-id desconocido, dominio desalineado y aviso con `From` permitido pero sin autenticación. suite protegida: **115 passed en 20.26 s** contra `127.0.0.1:55432/alquileres_test`, revisión `c1f3e5a7d902`. Incluye DMARC/authserv-id/alineación/duplicados y confirma por HTTP/PostgreSQL que un `From` permitido sin autenticación queda pendiente.
+- **Riesgo residual operativo:** antes de poblar la variable debe verificarse que el proveedor de correo sanea encabezados `Authentication-Results` aportados por el remitente. El proveedor del buzón bancario no está confirmado; mantenerla vacía y conservar revisión manual.
+- **Pendientes:** comprobar operación web desde el host/navegador real y separar los archivos del parche del trabajo previo antes de commit/push. La suite protegida sí se ejecutó y pasó; no se ejecutaron migraciones en esta corrida.
+
+## 2026-12-14 — Fase 3: destino de reportes por usuario (parche abierto)
+
+- **Decisión confirmada:** cada superadministrador, administrador, propietario e inquilino configura el correo donde quiere recibir sus reportes. Gmail es una dirección receptora, no una cuenta que se conecta ni cuya contraseña se solicita. El SMTP es remitente global de plataforma y distinto de IMAP bancario.
+- **Implementación:** campos y verificación de correo por usuario; outbox durable con deduplicación, reintentos y adjuntos PDF limitados a almacenamiento de contratos/recibos; eventos para verificación, contrato, referencias, obligaciones, pagos/recibos y avisos bancarios pendientes. El frontend incluye el módulo para todas las cuentas autenticadas y explica el estado de verificación/configuración. Cambiar dirección cancela trabajos pendientes del destino anterior.
+- **Migración:** `f6a2b8d4c901` aplicada por el script protegido exclusivamente a `127.0.0.1:55432/alquileres_test`.
+- **Pruebas HTTP y persistencia:** `scripts/run_patch009_integration.ps1`: **117 passed en 22.01 s**, revisión Alembic `f6a2b8d4c901`. Incluye persistencia y consumo único del token, aislamiento de perfil, cancelación del enlace anterior, entrega simulada del outbox, eventos financieros con destinatarios por rol y cableado frontend. El dispatcher sustituye el transporte SMTP; no hubo envío externo. Las primeras corridas detectaron y corrigieron mocks heredados incompletos; la corrida final pasó completa.
+- **Otras verificaciones:** `compileall`, `node --check app/static/app.js` y `git diff --check` pasaron. Durante la revisión en Edge, la app respondió en `http://127.0.0.1:18009` y mostró el módulo autenticado de correo y la vista financiera. El proceso de `18009` dejó de responder después; una comprobación posterior de Edge cargó la pantalla de login en `18010` (sin validar sesión autenticada).
+- **Limitación real:** SMTP no está configurado en el entorno local. Guardar una dirección y encolar un mensaje funciona; no se puede entregar el enlace de verificación ni reportes reales hasta configurar un remitente SMTP de plataforma. No pedir la contraseña Gmail del cliente. No se validó entrega a proveedor SMTP externo.
+- **Archivos del bloque:** `app/core/config.py`, `app/models/entities.py`, `app/routers/auth.py`, `app/routers/admin.py`, `app/routers/contracts.py`, `app/routers/contract_reconstruction.py`, `app/routers/obligations.py`, `app/schemas.py`, `app/services/email_notifications.py`, `app/services/finance.py`, `app/services/payments.py`, `app/services/scheduler.py`, `app/static/app.js`, `app/static/index.html`, `app/static/styles.css`, migración `f6a2b8d4c901`, `.env.example`, `tests/integration/test_phase3_finance_http.py`, `tests/integration/test_phase3_report_email_http.py`, `tests/test_phase3_finance_frontend.py` y fixtures de pruebas previas actualizados. Varios archivos ya incluían cambios de bloques anteriores.
+- **Git/publicación:** rama `feature/fase2-propiedades`, árbol de trabajo con cambios ajenos/anteriores mezclados. No se hizo commit, push ni despliegue. Separar el parche por bloques antes de registrar cambios.
+- **Pendiente/siguiente:** configurar SMTP seguro de plataforma y probar entrega a buzones de prueba autorizados; confirmar proveedor y frontera de confianza IMAP bancaria; seguir validando criterios de cierre de Fase 3 y separar cambios antes de commit/push.
+
+
+## 2026-12-14 — Aclaración funcional de correo por usuario
+
+- Cada usuario (superadministrador, administrador, propietario e inquilino) indica en su perfil el Gmail u otra dirección donde desea recibir la información que le corresponde. El sistema distribuye avisos y reportes de acuerdo con el rol y la relación del usuario con la operación.
+- La aplicación no inicia sesión en el Gmail del usuario, no lee su bandeja y nunca solicita su contraseña. SMTP de plataforma es el canal saliente común; el buzón IMAP bancario es una integración distinta.
+- Esta aclaración coincide con el bloque implementado y validado por HTTP/PostgreSQL. SMTP local sigue sin configurar, así que la entrega real de mensajes queda pendiente; `IMAP_TRUSTED_AUTHSERV_ID` continúa vacío.
+## Seguimiento de validación Fase 3 (14-12-2026)
+
+- Última suite protegida: **118/118**, 22.13 s, PostgreSQL real únicamente en `127.0.0.1:55432/alquileres_test`, revisión `f6a2b8d4c901`; esta corrida no ejecutó migraciones. Añadida cobertura de UI para seleccionar obligaciones y cambiar montos parciales. `compileall`, `node --check` y `git diff --check` aprobados.
+- Docker Engine verificado: contenedor de pruebas activo con publicación loopback y volumen de pruebas dedicado; contenedor original detenido y con volumen separado. El servidor local respondió desde Edge en `127.0.0.1:18010` con el login; no se completó autenticación ni health check HTTP desde PowerShell.
+- `DATABASE_URL` normal apunta a `localhost:5432/alquileres`; la barrera de seguridad impide conectarse. La suite usó el script protegido y destino aislado explícito.
+- Queda bloqueada la evidencia de entrega externa: SMTP no está configurado. La auto-confirmación de correo bancario también queda inactiva porque IMAP y el authserv-id confiable no están configurados. Mantener revisión manual; solicitar detalles del proveedor solo cuando el operador pueda aprovisionarlos con secretos fuera del repositorio.
+- La rama sigue con trabajo mixto desde `f563109`; no hacer commit/push mezclado. No hay despliegue. La Fase 3 sigue abierta.
+
+## 2026-12-14 — Buzón administrativo central
+
+- El usuario confirmó que la misma cuenta administrativa será remitente de correo saliente y buzón de entrada para avisos bancarios. Los otros usuarios solo configuran destinos de reportes, sin conectar sus bandejas.
+- `.env.example` y la documentación operativa/arquitectónica ahora reflejan la configuración única de cuenta con variables de transporte separadas SMTP e IMAP. No se escribieron secretos ni se hizo conexión externa.
+- SMTP/IMAP no están configurados localmente; la entrega real y la auto-confirmación con autenticación bancaria confiable siguen pendientes. Sin commit, push ni despliegue.
+
+## Revisión SMTP/IMAP real (14-12-2026)
+
+- SMTP Gmail aceptó un mensaje neutro de prueba a la dirección autorizada. IMAP autenticó en `imap.gmail.com:993` y seleccionó INBOX como solo lectura; no se inspeccionaron ni marcaron mensajes.
+- Configuración local efectiva: SMTP listo (`smtp.gmail.com:587`) con `EMAIL_FROM_ADDRESS` vacío y fallback al username. IMAP presenta credenciales, pero `IMAP_HOST=imap.example.com`, por lo que el worker de la app aún no apunta al proveedor correcto.
+- Suite `scripts/run_patch009_integration.ps1`: **118 passed en 22.88 s** solo contra la base aislada, revisión `f6a2b8d4c901`, sin migraciones. Los avisos se procesaron con fixtures sintéticos; no se consultó la bandeja real ni se simuló una confirmación bancaria real.
+- `IMAP_TRUSTED_AUTHSERV_ID` sigue vacío. La auto-confirmación permanece desactivada; mantener revisión admin hasta confirmar el authserv-id de Gmail y la autenticidad del mensaje bancario.
+- Modelo de entrega por cliente: configuración independiente por instalación; el cliente proporciona endpoint SMTP/IMAP, cuenta administrativa, credenciales de cada protocolo, allowlist bancaria y authserv-id verificado. No se fijan credenciales en código. Sin cambios a base original, producción o secretos.
+
+## Estado más reciente de correo (14-12-2026)
+
+- Configuración local SMTP e IMAP Gmail completa y autenticada; IMAP probado en readonly. SMTP aceptó el mensaje de prueba anterior. `EMAIL_FROM_ADDRESS` está vacío y usa fallback al login SMTP.
+- Suite aislada más reciente: 118/118 en 22.11 s, revisión `f6a2b8d4c901`, sin migración.
+- El allowlist bancario aún tiene valores de ejemplo y el authserv-id confiable no está configurado; no se procesa correo real ni se activa auto-confirmación. Falta validar con remitente de banco real autorizado. La fase no se cierra hasta cumplir ese criterio de forma segura.
+
+## Resultado de revisión de encabezados IMAP (14-12-2026)
+
+- Se hizo una consulta autorizada en modo readonly con `BODY.PEEK[HEADER.FIELDS]`, sin leer cuerpo ni adjuntos y sin alterar mensajes.
+- Ocho candidatos recientes por asunto reportan SPF, DKIM y DMARC pass bajo `mx.google.com`. No se persistió ningún encabezado ni dato de cuenta.
+- Ningún remitente candidato coincide con la allowlist efectiva de ejemplo; `IMAP_TRUSTED_AUTHSERV_ID` está vacío. Auto-confirmación sigue bloqueada. Para habilitarla se necesita el remitente oficial exacto del banco, verificado fuera del chat, y confirmar la confianza del resultado de autenticación de Google.
+
+## Remitente Bancolombia verificado en encabezados (14-12-2026)
+
+- Búsqueda exacta IMAP por el remitente indicado: 52 coincidencias. Los 10 encabezados más recientes tenían From exacto y `mx.google.com` reportó SPF, DKIM y DMARC pass.
+- Consulta readonly con BODY.PEEK; no se leyó cuerpo/adjuntos ni se alteraron mensajes. No se consultó la base de datos y no se conservaron datos de cuenta.
+- El valor de allowlist local sigue siendo de ejemplo y `IMAP_TRUSTED_AUTHSERV_ID` está vacío. No se activó auto-confirmación. Próximo paso es validar configuración de confianza y probar con una declaración de pago sintética en `alquileres_test`, nunca aplicar el correo real del usuario a una obligación.
+
+## Authserv ID de Gmail identificado (14-12-2026)
+
+- `IMAP_TRUSTED_AUTHSERV_ID` correcto para el buzón probado: `mx.google.com`, según encabezados autenticados recibidos.
+- El validador del worker dio true para los 10 últimos encabezados del remitente identificado (SPF, DKIM y DMARC pass; cero duplicados de Authentication-Results). Consulta IMAP readonly/PEEK; sin cuerpos/adjuntos, sin cambios de mensaje y sin acceso a DB.
+- Solo se identificó el valor. No se aplicó a config ni se activó la conciliación; falta configurar la allowlist del remitente y ejecutar una prueba sintética aislada.
+
+## Cierre técnico de validación Fase 3 (14-12-2026)
+
+- `IMAP_ALLOWED_SENDERS` y `IMAP_TRUSTED_AUTHSERV_ID=mx.google.com` configurados localmente tras validar encabezados. SMTP Gmail aceptó un mensaje neutro; IMAP Gmail autenticó con readonly; no se leyó/alteró ningún mensaje real.
+- El test HTTP/PostgreSQL del aviso ahora construye un aviso sintético con cabeceras SPF/DKIM/DMARC, pasa por parser y validador real, y persiste la conciliación exacta; fallos quedan pendientes. Suite protegida final: **118 passed en 22.28 s**, `127.0.0.1:55432/alquileres_test`, revisión `f6a2b8d4c901`, sin migraciones.
+- La fase técnica local queda validada en backend/frontend. No se aplicó pago real. No hubo cambio a DB original ni producción. En despliegues de clientes se configura su cuenta y remitente/authserv específicos; no se fija correo de cliente en código.
+- No commit/push: el árbol sigue mezclando cambios de fases previas; separación segura antes de publicar.
+
+## Handoff preparado para Fase 4
+
+- Paquete local: `deliverables/FASE3_CONTINUIDAD_20261214.zip`, con código fuente y dependencias de las Fases 2/3 requeridas, docs, migraciones, pruebas y scripts. Sin `.env`, credenciales, bases, respaldos, datos ni entornos virtuales. Incluye manifiesto de alcance y evidencia.
+- Suite final 118/118 en 22.28 s, exclusivamente base aislada; SMTP/IMAP validación local; flujo sintético bancario validado; ninguna transferencia real procesada.
+- No commit/push: el worktree todavía mezcla fases previas. Fase 4 puede tomar como base la instantánea validada; resolver separación/publicación de parches según la regla de Git antes de publicar.
+
+## 2026-12-14 — Publicación Git consolidada de trabajo pendiente
+
+- Por autorización expresa del usuario, el trabajo local pendiente de Fase 2, PATCH 009/010 y Fase 3 se registra en un único commit consolidado para publicar la base actual y continuar con Fase 4.
+- Incluye código de backend y frontend, migraciones, pruebas, scripts operativos y documentación de continuidad. La instantánea `deliverables/FASE3_CONTINUIDAD_20261214.zip` y su SHA-256 se incluyen como handoff.
+- Se excluyen `.env`, respaldos, volcados y datos de bases, archivos de almacenamiento, entornos virtuales y ZIP históricos de reportes.
+- Evidencia previa de Fase 3: suite protegida 118/118 en 22.28 s, solo `127.0.0.1:55432/alquileres_test`, sin migración en esa corrida. No se repitieron pruebas durante la operación Git.
+- No hubo cambios de base de datos ni despliegue en este bloque. La rama destino es `feature/fase2-propiedades`; antes de registrar el commit, la referencia remota estaba sincronizada con la local.

@@ -1,0 +1,67 @@
+# Arquitectura técnica
+
+## Vista general
+
+```text
+Navegador
+  ├─ HTML/CSS/JavaScript (app/static)
+  └─ JSON/HTTP con JWT
+       ↓
+FastAPI (app/main.py)
+  ├─ routers: autenticación, administración, propiedades, contratos,
+  │  reconstrucción documental, obligaciones, pagos y finanzas
+  ├─ dependencies: sesión y control de acceso por rol
+  ├─ services: pagos, acceso a recursos, PDFs, fotos, IMAP y correo saliente
+  └─ SQLAlchemy asíncrono
+       ↓
+PostgreSQL ← esquema versionado por Alembic
+```
+
+## Componentes
+
+- `app/main.py`: crea la aplicación, monta routers y archivos estáticos, comprueba conectividad en el arranque y crea el administrador bootstrap si no existe. No crea tablas; el esquema corresponde a Alembic.
+- `app/routers/auth.py`: inicio de sesión JWT y perfil.
+- `app/routers/admin.py`: usuarios/administración, propiedades, conceptos y cargos, canales, alertas, dashboard y cuenta.
+- `app/routers/property_admin.py`: gestión y ciclo de vida de usuarios, propietarios, inquilinos y propiedades.
+- `app/routers/contracts.py` y `contract_reconstruction.py`: contratos, historial, terminación y documentos.
+- `app/routers/obligations.py`: generación y consulta de obligaciones mensuales.
+- `app/routers/payments.py` y `app/services/payments.py`: compatibilidad de registro y recibos; las respuestas no exponen el cuerpo bruto de avisos.
+- `app/routers/finance.py` y `app/services/finance.py`: saldos, mora diaria simple, declaraciones, asignación capital/mora y conciliación.
+- `app/services/imap_worker.py`: huella por mensaje; auto-confirmación exige remitente permitido, DMARC pass, `Authentication-Results` del authserv-id confiable configurado y dominio DMARC alineado, más contrato, referencia e importe exactos. Si no se configura el authserv-id, los avisos quedan pendientes. El cuerpo no se persiste.
+- `app/services/email_notifications.py`: guarda correos salientes en `outbound_emails`, con deduplicación, reintentos y envío SMTP TLS. Cada `User` tiene un destinatario de reportes independiente, pendiente de verificación. El usuario no autoriza acceso a su buzón ni entrega su contraseña; el SMTP pertenece a la plataforma. Se notifican documentos de contrato y recibos al inquilino y propietario relacionados, y eventos financieros a administradores activos con correo verificado. Las obligaciones se informan a inquilino, propietario y administradores; referencias de pago al inquilino; avisos bancarios en revisión a administradores.
+- `app/models/entities.py`: entidades SQLAlchemy, incluidos `User`, `Property`, `Contract`, `ChargeConcept`, `ContractCharge`, `MonthlyObligation`, `Payment`, `AuditEvent` y `Notification`.
+- `app/static/index.html`, `app.js`, `contracts.js`, `styles.css` y `contracts.css`: interfaz servida por la misma aplicación.
+- `migrations/versions/`: historial de esquema. La migración `a71f2d8c9b30` añade política de prorrateo y obligaciones; su padre es `f2a8c6d9e410`.
+
+## Persistencia y seguridad
+
+- FastAPI consume PostgreSQL con SQLAlchemy asíncrono (`asyncpg`). Alembic es el mecanismo de cambios de esquema.
+- `PATCH009_TEST_MODE=1` exige que `DATABASE_URL` sea explícita y apunte exactamente a `127.0.0.1:55432/alquileres_test` antes de crear el motor de pruebas.
+- `app/core/database.py` también bloquea la base local protegida `localhost/127.0.0.1:5432/alquileres` al importar la aplicación, incluso fuera de pytest; `migrations/env.py` conserva una barrera independiente.
+- `migrations/env.py` rechaza la base local protegida `alquileres` en el puerto 5432 y aplica la validación estricta de base de pruebas cuando está activo el modo de pruebas.
+- El test runner y los scripts de migración comprueban nombre, puerto, contenedor y volumen aislado. No relajar estas verificaciones.
+- Los roles, estado del usuario y pertenencia de recursos deben verificarse en backend en cada petición; ocultar botones en el frontend no sustituye autorización.
+- El correo de destino solo recibe datos tras verificación. Los trabajos de envío se persisten dentro de la misma transacción de negocio, no envían en línea al responder HTTP, y no se despachan en `PATCH009_TEST_MODE`. Si falta SMTP global, la cola queda pendiente y el perfil informa que el envío no está configurado.
+- La auditoría registra acciones de dominio. No debe guardar rutas internas de archivos ni documentos de identidad completos en respuestas o auditoría expuesta.
+
+## Flujo de obligaciones
+
+El administrador solicita año y mes; se crean filas de obligación únicas por contrato y periodo. El cálculo contempla canon, cargos recurrentes, cargos únicos con su fecha seleccionada y regla de mes parcial del contrato. Las filas conservan un desglose.
+
+## Flujo financiero (en validación)
+
+- El inquilino reserva abonos por obligación con una referencia única; las reservas reducen temporalmente el disponible.
+- La mora es porcentaje diario simple sobre capital pendiente desde el día calendario posterior al vencimiento. No usa `grace_days` ni capitaliza mora.
+- Los pagos confirmados registran el desglose de capital/mora y aplican capital primero conforme a los términos expresos del contrato.
+- Los avisos IMAP solo se auto-confirman con remitente permitido y coincidencia exacta de contrato, referencia e importe. La revisión manual también exige referencia presente y exacta. Los demás quedan en revisión administrativa sin persistir el cuerpo ni el asunto del correo.
+- Los pagos históricos sin asignación quedan disponibles para conciliación por administradores. Migración `c1f3e5a7d902` y validación HTTP contra PostgreSQL aislado completadas; suite 115/115.
+
+## Integraciones externas y límites
+
+El worker IMAP solo se programa con configuración completa. La conciliación es una regla de negocio basada en avisos; no equivale a una confirmación directa del banco ni a una pasarela. La allowlist `From` no demuestra autenticidad por sí sola. El auto-confirm requiere además `IMAP_TRUSTED_AUTHSERV_ID`, DMARC pass y dominio alineado. No se ha confirmado el proveedor IMAP que recibe los avisos bancarios. El correo que registra cada usuario es el destinatario de reportes salientes y no identifica el origen de los avisos bancarios. Solo configurar el authserv-id tras confirmar que la ruta elimina encabezados `Authentication-Results` inyectados por remitentes y agrega sus propios resultados; si no puede demostrarse esa frontera de confianza, dejar la variable vacía y mantener revisión manual. No presentar la integración como productiva sin proveedor, autenticación, trazabilidad y pruebas reales autorizadas.
+
+El SMTP saliente es una integración global de plataforma; cada cuenta registra únicamente su dirección destinataria. Variables `EMAIL_SMTP_HOST`, `EMAIL_SMTP_PORT`, `EMAIL_SMTP_USERNAME`, `EMAIL_SMTP_PASSWORD`, `EMAIL_FROM_ADDRESS`, `EMAIL_SMTP_USE_SSL` y `EMAIL_POLL_SECONDS`. La entrega externa requiere configurar el remitente y probar TLS con el proveedor autorizado. No pedir ni almacenar contraseñas de Gmail de clientes. Migración del outbox: `f6a2b8d4c901`; validación HTTP y persistencia contra la base de pruebas, 117/117.
+
+### Buzón central de plataforma
+
+El buzón del administrador es el punto único de la plataforma: SMTP lo usa como remitente de reportes; IMAP lee avisos bancarios recibidos en esa misma cuenta. Los destinos por usuario permanecen separados y solo son receptores verificados. La configuración usa variables SMTP e IMAP distintas, ya que son conexiones diferentes aunque compartan la dirección de correo.

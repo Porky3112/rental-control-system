@@ -29,12 +29,24 @@
         <p id="login-error" class="error" role="alert"></p>
       </form>
     </section>
+    <p id="email-link-status" class="message" role="status"></p>
 
     <section id="app" hidden>
       <nav>
         <span id="welcome"></span>
         <button id="logout" class="secondary" type="button">Cerrar sesión</button>
       </nav>
+
+      <section id="report-email-module" class="panel">
+        <h2>Correo para reportes y avisos</h2>
+        <form id="report-email-form" class="inline-form">
+          <label>Gmail o correo destinatario
+            <input id="report-email-input" type="email" maxlength="255" autocomplete="email" required>
+          </label>
+          <button type="submit">Guardar y verificar</button>
+        </form>
+        <p id="report-email-status" class="message" role="status"></p>
+      </section>
 
       <section class="stats" id="stats" aria-label="Indicadores"></section>
 
@@ -48,12 +60,31 @@
         </div>
       </section>
 
+      <section id="tenant-module" class="panel" hidden>
+        <div class="section-head"><h2>Mi alquiler</h2><button id="tenant-refresh" class="secondary" type="button">Actualizar</button></div>
+        <p id="tenant-message" class="message" role="status"></p>
+        <div id="tenant-account" class="contract-list"></div>
+        <h3>Canales de pago disponibles</h3>
+        <div id="tenant-channels" class="user-list"></div>
+      </section>
+
+      <section id="obligation-module" class="panel" hidden>
+        <div class="section-head"><h2>Obligaciones mensuales</h2><button id="generate-obligations" type="button" hidden>Generar obligaciones del mes</button></div>
+        <p id="obligation-message" class="message" role="status"></p>
+        <div id="obligations-list" class="contract-list"></div>
+      </section>
+
+      <section id="finance-review-module" class="panel" hidden>
+        <div class="section-head"><h2>Revisión de pagos</h2><button id="finance-review-refresh" class="secondary" type="button">Actualizar</button></div>
+        <p id="finance-review-message" class="message" role="status"></p>
+        <div id="finance-review-list" class="contract-list"></div>
+      </section>
+
       <section id="property-module" class="panel property-module" hidden>
         <div class="section-head">
           <h2>Propiedades</h2>
           <button id="new-property" type="button" hidden>Nueva propiedad</button>
         </div>
-
         <div class="toolbar">
           <label class="search-label">Buscar
             <input id="property-search" type="search" placeholder="Nombre o dirección">
@@ -66,7 +97,6 @@
             </select>
           </label>
         </div>
-
         <div id="property-editor" class="editor" hidden>
           <div class="section-head">
             <h3 id="property-editor-title">Nueva propiedad</h3>
@@ -89,14 +119,181 @@
             <button type="submit">Guardar propiedad</button>
           </form>
         </div>
-
         <p id="property-message" class="message" role="status"></p>
         <div id="properties-list" class="property-grid"></div>
+      </section>
+
+      <section id="user-module" class="panel" hidden>
+        <div class="section-head">
+          <h2>Gestión de usuarios</h2>
+          <button id="new-user" type="button">Nuevo usuario</button>
+        </div>
+        <div class="toolbar">
+          <label>Buscar usuario
+            <input id="user-search" type="search" placeholder="Nombre o correo">
+          </label>
+          <label>Rol
+            <select id="user-role-filter">
+              <option value="">Todos</option>
+              <option value="owner">Propietarios</option>
+              <option value="tenant">Inquilinos</option>
+              <option value="admin">Administradores</option>
+              <option value="super_admin">Superadministradores</option>
+            </select>
+          </label>
+          <label>Estado
+            <select id="user-status-filter">
+              <option value="all">Todos</option>
+              <option value="active">Activos</option>
+              <option value="inactive">Inactivos</option>
+            </select>
+          </label>
+        </div>
+        <div id="user-editor" class="editor" hidden>
+          <div class="section-head">
+            <h3 id="user-editor-title">Crear usuario</h3>
+            <button id="cancel-user" class="secondary" type="button">Cancelar</button>
+          </div>
+          <form id="user-form" class="form-grid">
+            <label>Nombre completo
+              <input id="user-name" type="text" minlength="2" maxlength="160" required>
+            </label>
+            <label>Correo electrónico
+              <input id="user-email" type="email" required>
+            </label>
+            <label>Teléfono
+              <input id="user-phone" type="text" maxlength="40">
+            </label>
+            <label>Rol
+              <select id="user-role" required>
+                <option value="owner">Propietario</option>
+                <option value="tenant">Inquilino</option>
+                <option value="admin">Administrador</option>
+                <option value="super_admin">Superadministrador</option>
+              </select>
+            </label>
+            <label id="user-password-label">Contraseña inicial
+              <input id="user-password" type="password" minlength="12" maxlength="72" autocomplete="new-password">
+            </label>
+            <label>Tipo de documento
+              <select id="user-identity-type">
+                <option value="">No registrado</option>
+                <option value="CC">Cédula de ciudadanía</option>
+                <option value="CE">Cédula de extranjería</option>
+                <option value="NIT">NIT</option>
+                <option value="PASSPORT">Pasaporte</option>
+                <option value="OTHER">Otro</option>
+              </select>
+            </label>
+            <label>Número de documento
+              <input id="user-identity-number" type="text" minlength="3" maxlength="40">
+            </label>
+            <p id="user-form-error" class="error form-wide" role="alert"></p>
+            <div class="form-wide"><button type="submit">Guardar usuario</button></div>
+          </form>
+        </div>
+        <p id="user-message" class="message" role="status"></p>
+        <div id="users-list" class="user-list"></div>
+      </section>
+
+      <section id="contract-module" class="panel" hidden>
+        <div class="section-head">
+          <h2>Contratos</h2>
+          <button id="new-contract" type="button">Nuevo contrato</button>
+        </div>
+        <div class="toolbar">
+          <label>Buscar
+            <input id="contract-search" type="search" placeholder="Propiedad, inquilino o número">
+          </label>
+          <label>Estado
+            <select id="contract-filter">
+              <option value="all">Todos</option>
+              <option value="active">Activos</option>
+              <option value="terminated">Terminados</option>
+            </select>
+          </label>
+        </div>
+        <p id="contract-message" class="message" role="status"></p>
+        <div id="contract-editor" class="editor" hidden>
+          <div class="section-head">
+            <h3 id="contract-editor-title">Nuevo contrato</h3>
+            <button id="cancel-contract" class="secondary" type="button">Cancelar</button>
+          </div>
+          <form id="contract-form" class="form-grid">
+            <label>Propiedad
+              <select id="contract-property" required></select>
+            </label>
+            <label>Inquilino
+              <select id="contract-tenant" required></select>
+            </label>
+            <label>Fecha de inicio
+              <input id="contract-start" type="date" required>
+            </label>
+            <label>Fecha de vencimiento
+              <input id="contract-end" type="date" required>
+            </label>
+            <label>Canon mensual (COP)
+              <input id="contract-rent" type="number" min="1" step="0.01" required>
+            </label>
+            <label>Día límite de pago
+              <input id="contract-payment-day" type="number" min="1" max="28" value="5" required>
+            </label>
+            <label>Meses parciales
+              <select id="contract-proration-mode">
+                <option value="full_month">Cobrar el mes completo</option>
+                <option value="by_days">Prorratear por días vigentes</option>
+              </select>
+            </label>
+            <label>Días de gracia
+              <input id="contract-grace" type="number" min="0" max="90" value="0" required>
+            </label>
+            <label>Mora
+              <select id="contract-late-enabled">
+                <option value="false">No aplica</option>
+                <option value="true">Habilitada</option>
+              </select>
+            </label>
+            <label>Porcentaje de mora diaria sobre capital pendiente
+              <input id="contract-late-daily-rate" type="number" min="0" step="0.00001" value="0" required>
+            </label>
+            <label>Aplicación de abonos
+              <select id="contract-allocation-order" required>
+                <option value="" disabled>Seleccione la regla contractual</option>
+                <option value="principal_first">Primero al capital; mora separada</option>
+              </select>
+            </label>
+            <p class="form-wide">La mora diaria simple inicia el día calendario siguiente al vencimiento y no usa días de gracia. Al guardar una modificación, se incluirá en el nuevo PDF la regla de abonos primero a capital; confirma y formaliza contractualmente cualquier cambio antes de recibir pagos.</p>
+            <p id="contract-form-error" class="error form-wide" role="alert"></p>
+            <div class="form-wide">
+              <button type="submit">Guardar contrato y generar PDF</button>
+            </div>
+          </form>
+        </div>
+        <div id="contracts-list" class="contract-list"></div>
+        <div id="contract-history" class="editor" hidden>
+          <div class="section-head">
+            <h3>Historial del contrato</h3>
+            <button id="close-history" class="secondary" type="button">Cerrar</button>
+          </div>
+          <div id="contract-history-content"></div>
+        </div>
+      </section>
+
+      <section id="charge-concept-module" class="panel" hidden>
+        <div class="section-head"><h2>Conceptos de cobro</h2></div>
+        <form id="charge-concept-form" class="form-grid">
+          <label>Nombre del concepto<input id="charge-concept-name" type="text" minlength="2" maxlength="100" required></label>
+          <label>Descripción<textarea id="charge-concept-description" rows="2" maxlength="5000"></textarea></label>
+          <p id="charge-concept-message" class="message form-wide" role="status"></p>
+          <div class="form-wide"><button type="submit">Crear concepto</button></div>
+        </form>
+        <div id="charge-concepts-list" class="user-list"></div>
       </section>
     </section>
 
     <footer>Control de Alquileres · Gestión clara, información trazable</footer>
   </main>
   <script src="/static/app.js"></script>
+  <script src="/static/contracts.js"></script>
 </body>
 </html>

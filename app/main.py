@@ -10,7 +10,7 @@ from app.core.config import settings
 from app.core.database import SessionLocal, engine
 from app.core.security import hash_password
 from app.models.entities import Role, User
-from app.routers import admin, auth, contracts, payments, property_admin
+from app.routers import admin, auth, contracts, payments, property_admin, contract_reconstruction, obligations, finance
 from app.services.scheduler import start_scheduler, stop_scheduler
 
 
@@ -52,8 +52,11 @@ app = FastAPI(title=settings.app_name, version="1.1.2", lifespan=lifespan)
 app.include_router(auth.router)
 app.include_router(admin.router)
 app.include_router(contracts.router)
+app.include_router(contract_reconstruction.router)
+app.include_router(obligations.router)
 app.include_router(property_admin.router)
 app.include_router(payments.router)
+app.include_router(finance.router)
 app.mount("/static", StaticFiles(directory="app/static"), name="static")
 
 

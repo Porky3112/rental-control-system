@@ -1,5 +1,6 @@
 
 import asyncio
+import os
 
 from sqlalchemy import pool
 from sqlalchemy.ext.asyncio import async_engine_from_config
@@ -7,7 +8,18 @@ from sqlalchemy.ext.asyncio import async_engine_from_config
 from alembic import context
 
 from app.core.config import settings
+from app.core.test_db_safety import (
+    reject_original_local_database,
+    require_patch009_test_database,
+)
 from app.models.entities import Base
+
+
+# Keep Alembic's connection target under the same fail-closed policy. Test-mode
+# URLs must be explicit process environment values; .env is never sufficient.
+reject_original_local_database(settings.database_url)
+if os.environ.get("PATCH009_TEST_MODE") == "1":
+    require_patch009_test_database(os.environ.get("DATABASE_URL"))
 
 
 config = context.config

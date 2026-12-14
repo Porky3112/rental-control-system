@@ -1,0 +1,3 @@
+Corrección de las pruebas PATCH 009.
+Reemplazar tests/test_phase2_user_status_lifecycle.py por el incluido aquí.
+Ajuste: la ruta de propietario ejecuta ambas consultas de relaciones antes de evaluar el bloqueo. No se modifica código de producción ni base de datos.

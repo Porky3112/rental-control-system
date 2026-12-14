@@ -1,0 +1,49 @@
+"""Static wiring checks for the finance UI served by the application."""
+
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_finance_panels_and_contract_rules_are_present_in_served_frontend():
+    html = (ROOT / "app/static/index.html").read_text(encoding="utf-8")
+    app_js = (ROOT / "app/static/app.js").read_text(encoding="utf-8")
+    contracts_js = (ROOT / "app/static/contracts.js").read_text(encoding="utf-8")
+
+    for element_id in (
+        "obligation-module",
+        "finance-review-module",
+        "finance-review-list",
+        "contract-late-daily-rate",
+        "contract-allocation-order",
+    ):
+        assert f'id="{element_id}"' in html
+
+    assert "request('/finance/obligations')" in app_js
+    assert "request('/finance/payment-intents'" in app_js
+    assert "request('/finance/bank-notices?status=pending')" in app_js
+    assert "request('/finance/unallocated-payments')" in app_js
+    assert "late_fee_daily_rate" in contracts_js
+    assert "payment_allocation_order" in contracts_js
+
+
+def test_tenant_can_select_obligations_and_edit_partial_amounts():
+    app_js = (ROOT / "app/static/app.js").read_text(encoding="utf-8")
+
+    assert "checkbox.type = 'checkbox'" in app_js
+    assert "checkbox.addEventListener('change', () => { amount.disabled = !checkbox.checked; })" in app_js
+    assert "amount.max=obligation.available_to_pay" in app_js
+    assert "input[type=\"checkbox\"]:checked" in app_js
+    assert "amount:Number(form.querySelector(`[data-amount-for=\"${box.dataset.obligationId}\"]`).value)" in app_js
+
+
+def test_each_logged_in_role_can_configure_and_verify_report_email():
+    html = (ROOT / "app/static/index.html").read_text(encoding="utf-8")
+    app_js = (ROOT / "app/static/app.js").read_text(encoding="utf-8")
+
+    assert 'id="report-email-module"' in html
+    assert 'id="report-email-input"' in html
+    assert "request('/auth/me/report-email'" in app_js
+    assert "request('/auth/verify-report-email'" in app_js
+    assert "No se enviarán datos hasta verificarlo" in app_js

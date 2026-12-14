@@ -23,10 +23,14 @@ class Settings(BaseSettings):
     imap_folder: str = "INBOX"
     imap_poll_seconds: int = Field(default=60, ge=30, le=86400)
     imap_allowed_senders: str = ""
+    imap_trusted_authserv_id: str = ""
     email_smtp_host: str = ""
     email_smtp_port: int = Field(default=587, ge=1, le=65535)
     email_smtp_username: str = ""
     email_smtp_password: SecretStr = SecretStr("")
+    email_from_address: str = ""
+    email_smtp_use_ssl: bool = False
+    email_poll_seconds: int = Field(default=30, ge=10, le=3600)
     whatsapp_provider_url: str = ""
     whatsapp_provider_token: SecretStr = SecretStr("")
 

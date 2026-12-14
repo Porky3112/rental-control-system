@@ -1,0 +1,142 @@
+CONTROL DE ALQUILERES
+PATCH 009 — GESTIÓN DE USUARIOS Y SEGURIDAD DOCUMENTAL
+Fecha: 12 de diciembre de 2026
+
+1. BASE DE TRABAJO
+Rama local: feature/fase2-propiedades
+Commit base: f563109ee7d1b07080544ada2c669aa35baee113
+Migración actual: f2a8c6d9e410 (head)
+No se incorpora migración nueva.
+No se realizaron operaciones Git, commits ni pushes.
+
+2. ALCANCE IMPLEMENTADO EN EL PAQUETE
+Backend:
+- GET /api/users con filtros role y status.
+- PUT /api/users/{user_id} para editar nombre, correo y teléfono.
+- PATCH /api/users/{user_id}/identity para actualizar identificación de propietario/inquilino.
+- PATCH /api/users/{user_id}/status para activar/desactivar lógicamente.
+- SUPER_ADMIN puede gestionar los cuatro roles.
+- ADMIN solo puede gestionar OWNER y TENANT.
+- No se permite desactivar la propia cuenta.
+- No se permite desactivar propietarios con propiedades activas o contratos vigentes.
+- No se permite desactivar inquilinos con contratos activos.
+- Las operaciones de creación de propiedad y contrato bloquean la fila del usuario relacionado para serializarse frente a una desactivación.
+- Las identificaciones se enmascaran en listados, respuestas y auditoría. Se conserva el documento completo en la base de datos para uso interno autorizado y generación de PDF.
+- La creación de usuarios admite identificación opcional para OWNER/TENANT.
+- Los errores de duplicidad de correo/documento se convierten en HTTP 409.
+
+Seguridad documental:
+- El historial elimina recursivamente document_path, previous_document_path y storage_path, también para eventos históricos.
+- Los nuevos eventos no registran rutas físicas de documentos.
+- La reconstrucción no devuelve rutas internas.
+- La creación del contrato no guarda rutas internas en el evento de generación documental.
+- PDF muestra identificación guardada o “No registrado”.
+- Se simplificó la construcción de las líneas de firmas para compatibilidad de sintaxis.
+
+Frontend:
+- Se añadió Gestión de usuarios al sistema web.
+- Permite crear usuarios, consultar, filtrar, editar datos de contacto, actualizar identificación y activar/desactivar.
+- La UI muestra únicamente identificación enmascarada.
+- ADMIN no puede seleccionar ni gestionar cuentas administrativas.
+- Se coordinó la inicialización de Contratos con el evento ca:session-ready emitido después de autenticar la sesión.
+- Se añadieron estilos del módulo.
+
+3. ARCHIVOS DEL PAQUETE
+Modificados:
+- app/schemas.py
+- app/routers/admin.py
+- app/routers/property_admin.py
+- app/routers/contracts.py
+- app/routers/contract_reconstruction.py
+- app/services/contract_documents.py
+- app/static/index.html
+- app/static/app.js
+- app/static/contracts.js
+- app/static/styles.css
+- tests/test_phase2_property_management_api.py
+
+Nuevo:
+- tests/test_phase2_user_management_security.py
+
+Este paquete es incremental. Copiar su contenido sobre C:\rental-control-system y reemplazar los archivos existentes.
+No incluye base de datos, .env, entorno virtual, respaldos ni migraciones.
+
+4. VALIDACIÓN REALIZADA EN EL ENTORNO DE PREPARACIÓN
+- Compilación de todos los módulos Python de app: correcta.
+- Compilación sintáctica de todos los tests Python: correcta.
+- node --check app/static/app.js: correcto.
+- node --check app/static/contracts.js: correcto.
+- Comprobación estática de presencia de endpoints: correcta.
+- Comprobación estática de los elementos principales del módulo web: correcta.
+- No se pudo ejecutar pytest integral en este entorno porque no están instaladas dependencias del proyecto, en particular asyncpg y python-jose. No se declara la suite como aprobada.
+- No se ejecutó la aplicación conectada a la base de datos del usuario ni se modificaron datos reales.
+
+5. PASOS DE VALIDACIÓN EN EL EQUIPO LOCAL
+Después de instalar el ZIP:
+1. Ejecutar pruebas específicas y luego la suite completa con el venv del proyecto:
+   C:\rental-control-system\.venv\Scripts\python.exe -m pytest -q --ignore="C:\rental-control-system\_backups"
+2. Confirmar GET /health.
+3. Iniciar sesión con SUPER_ADMIN y verificar Gestión de usuarios.
+4. Verificar creación de un usuario de prueba OWNER/TENANT con datos dedicados.
+5. Verificar edición de datos e identificación; confirmar que la respuesta y el listado solo muestran ***últimos cuatro.
+6. Verificar que ADMIN no pueda consultar ni modificar cuentas ADMIN/SUPER_ADMIN.
+7. Verificar que SUPER_ADMIN pueda gestionar cuentas administrativas.
+8. Verificar que no se pueda desactivar la propia cuenta.
+9. Verificar bloqueos de desactivación para propietario con propiedad activa/contrato vigente e inquilino con contrato activo.
+10. Verificar que usuarios desactivados sigan existiendo y conserven sus relaciones históricas.
+11. Verificar Contratos después del login, selección de propietarios/inquilinos y PDF.
+12. Revisar historial de un contrato y confirmar que no aparecen rutas de almacenamiento.
+13. Validar los flujos con datos de prueba dedicados; no alterar contratos ni usuarios reales.
+
+6. CRITERIOS DE ACEPTACIÓN
+PATCH 009 permanece ABIERTO hasta:
+- Suite integral aprobada.
+- Pruebas de permisos, duplicados, enmascaramiento y desactivación aprobadas.
+- Recorrido Backend + Frontend validado en el sistema web.
+- PDF e historial documental revisados.
+- Confirmación expresa del usuario.
+
+Estado histórico al cierre de esta sección: PATCH 009 permanecía abierto y PATCH 010 no había sido autorizado todavía. La directiva posterior del usuario del 13/12/2026 autorizó iniciar PATCH 010; ver sección de estabilización al final.
+
+
+CORRECCION COMPLEMENTARIA DE PRUEBAS - 12/12/2026
+- Diagnóstico: tres fallas de test_phase2_active_contract_uniqueness.py causadas por FakeSession.scalar() desactualizado.
+- La implementación de producción mantiene SELECT ... FOR UPDATE sobre la propiedad y el inquilino.
+- Se actualizó FakeSession para simular el orden real: propiedad, inquilino, contrato activo.
+- Se reforzó la prueba de creación exitosa para verificar FOR UPDATE en ambas consultas.
+- No se modificó código de producción, esquema, migraciones ni base de datos.
+- Validación en el entorno local del proyecto pendiente.
+- Estado histórico al cierre de esta corrección: PATCH 009 permanecía ABIERTO; no había autorización para PATCH 010, commit ni push en esa fecha. La autorización posterior de PATCH 010 se registra al final.
+
+ESTABILIZACION PATCH 010 — 13/12/2026
+- Inicio autorizado por instruccion expresa del usuario para continuar despues de PATCH 009.
+- Alcance: estabilizacion tecnica y compatibilidad UTC de los defaults created_at; no agrega funcionalidades.
+- Se cambio datetime.utcnow() por datetime.now(timezone.utc) mediante helper utc_now en cinco modelos.
+- Se agrego tests/test_patch010_utc_defaults.py, parametrizada para User, Property, Payment, AuditEvent y Notification.
+- Validacion protegida: alembic current reporto f2a8c6d9e410 (head); pytest integral: 107 passed, 1 warning.
+- No se ejecutaron migraciones ni se escribio en la base original. La suite uso exclusivamente 127.0.0.1:55432/alquileres_test.
+- Verificacion web de solo lectura: cargaron Gestion de usuarios y Contratos en http://127.0.0.1:18009 desde base de pruebas.
+- Pendiente: revision visual pagina por pagina del PDF contractual; sigue registrado como limitacion de PATCH 009.
+- Pendiente: validar JavaScript con node --check cuando Node este disponible. La carga web actual comprobo los modulos integrados en el navegador.
+- PATCH 010 queda en curso. No hubo commit ni push.
+ACTUALIZACIÓN 13/12/2026 — CIERRE TÉCNICO DEL CRITERIO PDF
+- Se corrigió la paginación de firmas con KeepTogether en app/services/contract_documents.py y se añadió tests/test_contract_document_layout.py.
+- Se inspeccionó el PDF adjunto en dos páginas y se reprodujo el diseño corregido desde el generador; rótulo y firmas quedan agrupados.
+- Suite de integración protegida: 108 passed, 1 warning; solo alquileres_test, sin migraciones.
+- La barrera para abrir file:// pertenecía al puente de automatización, no a Edge. Edge sí descargó el PDF por la aplicación.
+- Criterio de revisión visual del PDF completado. El usuario aceptó PATCH 009 el 13/12/2026; se cierra su validación.
+ACTUALIZACIÓN PATCH 010 — VALIDACIÓN FINAL DEL BLOQUE DE ESTABILIZACIÓN — 13/12/2026
+- Se acepta PATCH 009 por confirmación expresa del usuario. PATCH 010 es la estabilización técnica definida para ese parche.
+- app/models/entities.py usa utc_now() con timezone.utc en cinco modelos; tests/test_patch010_utc_defaults.py verifica las fechas conscientes de zona horaria.
+- pyproject.toml declara httpx2>=2.18,<3 como dependencia opcional de desarrollo. La versión instalada en .venv fue 2.18.1, y Starlette TestClient dejó de emitir el aviso deprecado.
+- Suite protegida: 108 passed, cero avisos; alembic current f2a8c6d9e410 (head). No hubo upgrade/downgrade.
+- Node.js 24.22.3 ejecutó --check sin errores sobre app/static/app.js y app/static/contracts.js. Los módulos web Backend+Frontend ya fueron cargados en Edge contra la base aislada.
+- Una primera repetición falló por agotamiento transitorio de sockets de Windows (WinError 10055); la repetición protegida inmediata aprobó toda la suite.
+- La base original no se usó. No hubo migraciones, commit ni push.
+- El bloque técnico de PATCH 010 queda listo para revisión y aceptación; alcance limitado a estabilidad, no añade funcionalidades de Fase 3.
+ACEPTACIÓN DE PATCH 010 Y PUNTO DE CONTINUIDAD — 13/12/2026
+- El usuario aceptó el bloque técnico de PATCH 010 con “me parece excelente, sigamos”. PATCH 009 ya había sido aceptado expresamente.
+- PATCH 010: UTC consciente en defaults created_at de cinco modelos, prueba dedicada, httpx2 como dependencia opcional de desarrollo; suite protegida 108 passed, cero avisos; Node --check aprobado para los dos módulos web.
+- Siguiente fase acordada para mañana: Fase 3 — Finanzas. El alcance inicial del plan maestro comprende liquidación de cánones, saldos, mora configurable, conciliación y auditoría.
+- Al comenzar Fase 3, inspeccionar primero qué operaciones financieras ya existen en backend, frontend y modelos; definir el primer parche a partir de brechas concretas. Cada flujo nuevo debe quedar conectado de extremo a extremo (API, UI, persistencia y pruebas).
+- PATCH 010 se acepta con el alcance reportado. PATCH 011 / Fase 3 no se ha iniciado en código. No hay commits ni pushes.

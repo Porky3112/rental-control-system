@@ -1,0 +1,13 @@
+
+/* Módulo de contratos */
+.contract-list { display: grid; grid-template-columns: 1fr; gap: 13px; margin-top: 16px; }
+.contract-card, .history-entry { border: 1px solid var(--line); border-radius: 12px; padding: 18px; background: white; }
+.form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; }
+.form-grid label { margin: 8px 0; }
+.form-wide { grid-column: 1 / -1; }
+.danger-button { background: #fcebea; color: #9d2721; }
+.danger-button:hover { background: #f8d8d5; }
+.history-entry { margin: 10px 0; }
+.history-entry p { color: var(--muted); font-size: 12px; }
+.history-details { white-space: pre-wrap; overflow-wrap: anywhere; background: #f6f8fb; padding: 10px; border-radius: 8px; font-size: 11px; }
+@media (max-width: 760px) { .form-grid { grid-template-columns: 1fr; } .form-wide { grid-column: auto; } }

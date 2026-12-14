@@ -13,7 +13,7 @@ router=APIRouter(prefix="/api/payments",tags=["Pagos"])
 @router.post("")
 async def manual_payment(data:PaymentCreate,db:AsyncSession=Depends(get_db),user:User=Depends(require_roles(Role.SUPER_ADMIN,Role.ADMIN))):
     # Administrative entry is explicitly identified as manual and fully audited.
-    p=await register_payment(db,contract_id=data.contract_id,amount=data.amount,paid_at=data.paid_at,reference=data.reference,source="manual",external_id=f"manual-{user.id}-{data.reference}",raw={"actor_id":user.id})
+    p=await register_payment(db,contract_id=data.contract_id,amount=data.amount,paid_at=data.paid_at,reference=data.reference,source="manual",external_id=f"manual-{user.id}-{data.reference}",raw={},actor_id=user.id)
     return {"id":p.id,"status":p.status.value,"receipt":f"/api/payments/{p.id}/receipt"}
 @router.get("/{payment_id}/receipt")
 async def receipt(payment_id:int,db:AsyncSession=Depends(get_db),user:User=Depends(current_user)):
@@ -29,4 +29,4 @@ async def receipt(payment_id:int,db:AsyncSession=Depends(get_db),user:User=Depen
 @router.get("")
 async def list_payments(db:AsyncSession=Depends(get_db),user:User=Depends(require_roles(Role.SUPER_ADMIN,Role.ADMIN,Role.OWNER))):
     rows=(await db.scalars(payment_visibility_statement(user))).all()
-    return [{"id":p.id,"contract_id":p.contract_id,"amount":str(p.amount),"paid_at":p.paid_at.isoformat(),"reference":p.reference,"source":p.source,"status":p.status.value,"raw_notification":p.raw_notification} for p in rows]
+    return [{"id":p.id,"contract_id":p.contract_id,"amount":str(p.amount),"paid_at":p.paid_at.isoformat(),"reference":p.reference,"source":p.source,"status":p.status.value} for p in rows]

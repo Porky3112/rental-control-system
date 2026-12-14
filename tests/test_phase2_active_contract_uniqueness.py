@@ -30,11 +30,23 @@ class FakeSession:
 
     async def scalar(self, statement):
         self.scalar_calls.append(statement)
+        # Match the production query order: locked property, locked tenant,
+        # then the active-contract existence check.
         if len(self.scalar_calls) == 1:
             return self.property_row
         if len(self.scalar_calls) == 2:
+            return self.tenant
+        if len(self.scalar_calls) == 3:
             return self.active_contract
         raise AssertionError("Llamada scalar inesperada")
+
+    async def scalars(self, statement):
+        class EmptyRows:
+            @staticmethod
+            def all():
+                return []
+
+        return EmptyRows()
 
     async def get(self, model, identity):
         assert model is User
@@ -76,8 +88,8 @@ def payload():
 
 def actors():
     prop = SimpleNamespace(id=4, owner_id=5, is_active=True, name="Apartamento 401", address="Calle 10 # 20-30")
-    tenant = SimpleNamespace(id=8, role=Role.TENANT, is_active=True, full_name="Inquilino Prueba", email="tenant@example.com", phone="3001234567")
-    owner = SimpleNamespace(id=5, role=Role.OWNER, is_active=True, full_name="Propietario Prueba", email="owner@example.com", phone="3007654321")
+    tenant = SimpleNamespace(id=8, role=Role.TENANT, is_active=True, full_name="Inquilino Prueba", email="tenant@example.com", phone="3001234567", report_email=None, report_email_verified_at=None)
+    owner = SimpleNamespace(id=5, role=Role.OWNER, is_active=True, full_name="Propietario Prueba", email="owner@example.com", phone="3007654321", report_email=None, report_email_verified_at=None)
     actor = SimpleNamespace(id=2)
     return prop, tenant, owner, actor
 
@@ -104,8 +116,10 @@ async def test_contract_creation_locks_property_and_succeeds_with_mandatory_pdf(
     actions = [item.action for item in db.added if isinstance(item, AuditEvent)]
     assert "contract.created" in actions
     assert "contract.document_generated" in actions
-    lock_sql = str(db.scalar_calls[0].compile(dialect=postgresql.dialect()))
-    assert "FOR UPDATE" in lock_sql
+    property_lock_sql = str(db.scalar_calls[0].compile(dialect=postgresql.dialect()))
+    tenant_lock_sql = str(db.scalar_calls[1].compile(dialect=postgresql.dialect()))
+    assert "FOR UPDATE" in property_lock_sql
+    assert "FOR UPDATE" in tenant_lock_sql
 
 
 @pytest.mark.anyio

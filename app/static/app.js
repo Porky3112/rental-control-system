@@ -4,9 +4,13 @@ let currentUser = null;
 let properties = [];
 let owners = [];
 let editingProperty = null;
+let users = [];
+let editingUser = null;
+let financeObligations = [];
 const photoObjectUrls = new Set();
 const $ = id => document.getElementById(id);
 const isAdmin = () => currentUser && ['super_admin', 'admin'].includes(currentUser.role);
+const isSuperAdmin = () => currentUser && currentUser.role === 'super_admin';
 
 function element(tag, className, text) {
   const node = document.createElement(tag);
@@ -23,7 +27,9 @@ async function request(path, options = {}) {
     let detail = 'No fue posible completar la solicitud';
     try {
       const data = await response.json();
-      if (data.detail) detail = data.detail;
+      if (typeof data.detail === 'string') detail = data.detail;
+      else if (Array.isArray(data.detail)) detail = data.detail.map(item => item.msg || String(item)).join('; ');
+      else if (data.detail) detail = JSON.stringify(data.detail);
     } catch (_) {}
     const error = new Error(detail);
     error.status = response.status;
@@ -49,8 +55,17 @@ function logout() {
   currentUser = null;
   properties = [];
   owners = [];
+  users = [];
+  editingUser = null;
   localStorage.removeItem('ca_token');
   clearPhotoUrls();
+  window.dispatchEvent(new CustomEvent('ca:session-ended'));
+  $('user-module').hidden = true;
+  $('contract-module').hidden = true;
+  $('tenant-module').hidden = true;
+  $('obligation-module').hidden = true;
+  $('finance-review-module').hidden = true;
+  $('charge-concept-module').hidden = true;
   showApp();
 }
 
@@ -61,10 +76,7 @@ $('login-form').addEventListener('submit', async event => {
     const data = await request('/auth/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        email: $('email').value,
-        password: $('password').value
-      })
+      body: JSON.stringify({ email: $('email').value, password: $('password').value })
     });
     token = data.access_token;
     localStorage.setItem('ca_token', token);
@@ -75,20 +87,60 @@ $('login-form').addEventListener('submit', async event => {
 });
 
 $('logout').addEventListener('click', logout);
+$('report-email-form').addEventListener('submit', saveReportEmail);
 $('refresh').addEventListener('click', load);
+$('tenant-refresh').addEventListener('click', loadTenantAccount);
+$('generate-obligations').addEventListener('click', generateObligations);
+$('finance-review-refresh').addEventListener('click', refreshFinanceReview);
+$('charge-concept-form').addEventListener('submit', saveChargeConcept);
 $('new-property').addEventListener('click', () => openPropertyEditor());
 $('cancel-property').addEventListener('click', closePropertyEditor);
 $('property-search').addEventListener('input', renderProperties);
 $('property-filter').addEventListener('change', renderProperties);
+$('new-user').addEventListener('click', () => openUserEditor());
+$('cancel-user').addEventListener('click', closeUserEditor);
+$('user-search').addEventListener('input', renderUsers);
+$('user-role-filter').addEventListener('change', refreshUsers);
+$('user-status-filter').addEventListener('change', refreshUsers);
+$('user-role').addEventListener('change', updateIdentityFieldAvailability);
+$('user-form').addEventListener('submit', saveUser);
+
+function updateIdentityFieldAvailability() {
+  const allowed = ['owner', 'tenant'].includes($('user-role').value);
+  $('user-identity-type').disabled = !allowed;
+  $('user-identity-number').disabled = !allowed;
+  if (!allowed) {
+    $('user-identity-type').value = '';
+    $('user-identity-number').value = '';
+  }
+}
 
 async function load() {
   try {
-    const [profile, dashboard] = await Promise.all([
-      request('/auth/me'),
-      request('/dashboard')
-    ]);
+    const [profile, dashboard] = await Promise.all([request('/auth/me'), request('/dashboard')]);
     currentUser = profile;
+    window.dispatchEvent(new CustomEvent('ca:session-ready', { detail: { profile } }));
     $('welcome').textContent = `${profile.full_name} · ${profile.role}`;
+    renderReportEmail(profile);
+    $('user-module').hidden = !isAdmin();
+    $('tenant-module').hidden = profile.role !== 'tenant';
+    $('obligation-module').hidden = false;
+    $('finance-review-module').hidden = !isAdmin();
+    $('generate-obligations').hidden = !isAdmin();
+    await refreshObligations();
+    if (isAdmin()) await refreshFinanceReview();
+    $('charge-concept-module').hidden = !isAdmin();
+    if (isAdmin()) {
+      $('user-role').querySelectorAll('option').forEach(option => {
+        option.hidden = profile.role === 'admin' && !['owner', 'tenant'].includes(option.value);
+      });
+      $('user-role-filter').querySelectorAll('option').forEach(option => {
+        option.hidden = profile.role === 'admin' && !['', 'owner', 'tenant'].includes(option.value);
+      });
+      $('new-user').hidden = false;
+      await refreshUsers();
+      await refreshChargeConcepts();
+    }
     $('stats').replaceChildren(
       statCard('Propiedades', dashboard.properties),
       statCard('Contratos activos', dashboard.active_contracts),
@@ -102,9 +154,11 @@ async function load() {
       else owners = [];
       await refreshProperties();
       $('content').textContent = 'Consulta y administra las propiedades disponibles según tu perfil.';
+      if (profile.role === 'owner') await loadOwnerPayments();
     } else {
       $('property-module').hidden = true;
-      $('content').textContent = 'Tu sesión está activa. La consulta de cuenta y pagos se encuentra disponible mediante los servicios correspondientes.';
+      $('content').textContent = 'Consulta la información de tu alquiler en el panel Mi alquiler.';
+      if (profile.role === 'tenant') await loadTenantAccount();
     }
   } catch (error) {
     if (error.status === 401) {
@@ -112,6 +166,447 @@ async function load() {
       return;
     }
     $('content').textContent = error.message;
+  }
+}
+
+function renderReportEmail(profile) {
+  $('report-email-input').value = profile.report_email || '';
+  const status = $('report-email-status');
+  if (profile.report_email_verified) {
+    status.textContent = `Los avisos y reportes se enviarán a ${profile.report_email}.`;
+  } else if (profile.report_email) {
+    status.textContent = profile.email_delivery_configured
+      ? `Confirma ${profile.report_email} desde el enlace que enviamos. No se enviarán datos hasta verificarlo.`
+      : 'Correo guardado, pero el envío del sistema todavía no está configurado. No se enviarán datos hasta verificarlo.';
+  } else {
+    status.textContent = 'Configura y verifica un correo para recibir avisos y documentos relacionados con tu cuenta.';
+  }
+}
+
+async function saveReportEmail(event) {
+  event.preventDefault();
+  $('report-email-status').textContent = 'Guardando y enviando confirmación…';
+  try {
+    const profile = await request('/auth/me/report-email', {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: $('report-email-input').value.trim() })
+    });
+    currentUser = { ...currentUser, ...profile };
+    renderReportEmail(currentUser);
+  } catch (error) {
+    $('report-email-status').textContent = error.message;
+  }
+}
+
+async function handleReportEmailVerification() {
+  const params = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+  const verificationToken = params.get('verify_report_email');
+  if (!verificationToken) return;
+  window.history.replaceState({}, '', `${window.location.pathname}${window.location.search}`);
+  const message = $('email-link-status');
+  message.textContent = 'Verificando correo…';
+  try {
+    await request('/auth/verify-report-email', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: verificationToken })
+    });
+    message.textContent = 'Correo verificado. Desde ahora recibirás allí los reportes y avisos autorizados.';
+    if (token) {
+      const profile = await request('/auth/me');
+      currentUser = profile;
+      renderReportEmail(profile);
+    }
+  } catch (error) {
+    message.textContent = error.message;
+  }
+}
+
+async function loadTenantAccount() {
+  $('tenant-message').textContent = 'Cargando información de tu alquiler...';
+  const account = $('tenant-account');
+  account.replaceChildren();
+  try {
+    const [leases, channels, intents] = await Promise.all([request('/my-account'), request('/payment-channels'), request('/finance/payment-intents')]);
+    if (!leases.length) account.append(element('p', 'empty-state', 'No tienes contratos activos asociados.'));
+    leases.forEach(lease => {
+      const card = element('article', 'contract-card');
+      card.append(element('h3', '', lease.property), element('p', 'property-address', lease.address));
+      card.append(element('p', 'property-owner', `Canon mensual: $ ${Number(lease.rent).toLocaleString('es-CO')} · Fecha límite: día ${lease.due_day}`));
+      card.append(element('p', 'property-owner', `Contrato vigente hasta: ${lease.end_date}`));
+      const payments = element('div', 'user-list');
+      payments.append(element('h4', '', 'Pagos registrados'));
+      if (!lease.payments.length) payments.append(element('p', 'empty-state', 'Aún no hay pagos registrados.'));
+      lease.payments.forEach(payment => {
+        const row = element('p', 'property-owner', `$ ${Number(payment.amount).toLocaleString('es-CO')} · ${new Date(payment.paid_at).toLocaleString('es-CO')} · Ref. ${payment.reference}`);
+        const receipt = element('a', 'button secondary', 'Descargar recibo PDF');
+        receipt.href = payment.receipt; receipt.target = '_blank'; receipt.rel = 'noopener';
+        row.append(' ', receipt); payments.append(row);
+      });
+      card.append(payments); account.append(card);
+    });
+    const channelList = $('tenant-channels'); channelList.replaceChildren();
+    const declarations = element('div', 'user-list');
+    declarations.append(element('h4', '', 'Referencias de pago'));
+    if (!intents.length) declarations.append(element('p', 'empty-state', 'Aún no has creado declaraciones de pago.'));
+    intents.forEach(intent => {
+      const row = element('article', 'user-card');
+      row.append(element('strong', '', `${intent.reference} · $ ${Number(intent.amount).toLocaleString('es-CO')}`));
+      row.append(element('p', '', `Estado: ${intent.status} · Obligaciones: ${intent.allocations.map(item => `#${item.obligation_id}: $${Number(item.amount).toLocaleString('es-CO')}`).join(' · ')}`));
+      if (intent.status === 'pending') {
+        const cancel = element('button', 'secondary', 'Cancelar referencia'); cancel.type = 'button';
+        cancel.addEventListener('click', async () => { try { await request(`/finance/payment-intents/${intent.id}`, {method:'DELETE'}); await loadTenantAccount(); await refreshObligations(); } catch(error) { $('tenant-message').textContent = error.message; } });
+        row.append(cancel);
+      }
+      declarations.append(row);
+    });
+    account.prepend(declarations);
+    if (!channels.length) channelList.append(element('p', 'empty-state', 'La administración aún no ha configurado canales de pago.'));
+    channels.forEach(channel => {
+      const card = element('article', 'user-card');
+      card.append(element('h4', '', channel.name), element('p', 'property-owner', channel.instructions));
+      if (channel.image_path) {
+        const image = element('img', 'property-photo'); image.src = channel.image_path; image.alt = `Información visual de ${channel.name}`; card.append(image);
+      }
+      channelList.append(card);
+    });
+    $('tenant-message').textContent = `${leases.length} contrato(s) activo(s).`;
+  } catch (error) { $('tenant-message').textContent = error.message; }
+}
+
+async function refreshObligations() {
+  const list = $('obligations-list');
+  $('obligation-message').textContent = 'Cargando obligaciones...';
+  list.replaceChildren();
+  try {
+    financeObligations = await request('/finance/obligations');
+    if (!financeObligations.length) list.append(element('p', 'empty-state', 'Aún no hay obligaciones generadas.'));
+    const grouped = new Map();
+    financeObligations.forEach(item => { if (!grouped.has(item.contract_id)) grouped.set(item.contract_id, []); grouped.get(item.contract_id).push(item); });
+    grouped.forEach((items, contractId) => {
+      const form = element('form', 'contract-card');
+      form.append(element('h3', '', `${items[0].property} · Contrato #${contractId}`));
+      items.forEach(obligation => {
+        const card = element('div', 'user-card');
+        const title = element('label', 'property-owner');
+        let checkbox = null;
+        if (currentUser?.role === 'tenant') {
+          checkbox = document.createElement('input'); checkbox.type = 'checkbox'; checkbox.dataset.obligationId = obligation.id; checkbox.disabled = Number(obligation.available_to_pay) <= 0;
+          title.append(checkbox, ` ${String(obligation.month).padStart(2, '0')}/${obligation.year} · vence ${obligation.due_date}`);
+        } else title.textContent = `${String(obligation.month).padStart(2, '0')}/${obligation.year} · vence ${obligation.due_date}`;
+        card.append(title, element('p', '', `Capital: $ ${Number(obligation.principal_outstanding).toLocaleString('es-CO')} · Mora: $ ${Number(obligation.late_fee_outstanding).toLocaleString('es-CO')} · Saldo: $ ${Number(obligation.total_outstanding).toLocaleString('es-CO')}`));
+        card.append(element('p', '', `Reservado en referencias pendientes: $ ${Number(obligation.reserved_amount).toLocaleString('es-CO')} · Disponible para declarar: $ ${Number(obligation.available_to_pay).toLocaleString('es-CO')}`));
+        if (Array.isArray(obligation.details) && obligation.details.length) {
+          const details = element('ul', 'obligation-details');
+          obligation.details.forEach(item => details.append(element('li', '', `${item.description}: $ ${Number(item.amount).toLocaleString('es-CO')}${item.charge_date ? ` · Fecha del cargo: ${item.charge_date}` : ''}`)));
+          card.append(details);
+        }
+        if (obligation.has_unallocated_payments) card.append(element('p', 'message', 'Hay pagos históricos pendientes de asignación administrativa.'));
+        if (currentUser?.role === 'tenant') {
+          const amount = document.createElement('input'); amount.type='number'; amount.min='0.01'; amount.step='0.01'; amount.max=obligation.available_to_pay; amount.value=obligation.available_to_pay; amount.disabled=true; amount.dataset.amountFor=obligation.id; amount.setAttribute('aria-label', 'Valor del abono (COP)');
+          checkbox.addEventListener('change', () => { amount.disabled = !checkbox.checked; });
+          card.append(element('label', '', 'Abono a declarar (COP)'), amount);
+        }
+        form.append(card);
+      });
+      if (currentUser?.role === 'tenant') {
+        const submit = element('button', '', 'Crear referencia para estos abonos'); submit.type='submit'; form.append(submit);
+        form.addEventListener('submit', async event => {
+          event.preventDefault();
+          const allocations = [...form.querySelectorAll('input[type="checkbox"]:checked')].map(box => ({ obligation_id:Number(box.dataset.obligationId), amount:Number(form.querySelector(`[data-amount-for="${box.dataset.obligationId}"]`).value) }));
+          if (!allocations.length || allocations.some(row => !Number.isFinite(row.amount) || row.amount <= 0)) { $('obligation-message').textContent='Seleccione obligaciones e indique abonos mayores que cero.'; return; }
+          try {
+            const intent = await request('/finance/payment-intents', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({contract_id:Number(contractId),allocations})});
+            window.alert(`Declaración creada. Transfiera exactamente $ ${Number(intent.amount).toLocaleString('es-CO')} e incluya la referencia ${intent.reference}.`);
+            await refreshObligations();
+            await loadTenantAccount();
+          } catch(error) { $('obligation-message').textContent=error.message; }
+        });
+      }
+      list.append(form);
+    });
+    $('obligation-message').textContent = `${financeObligations.length} obligación(es) consultada(s).`;
+  } catch (error) { $('obligation-message').textContent = error.message; }
+}
+
+async function refreshFinanceReview() {
+  if (!isAdmin()) return;
+  const list = $('finance-review-list');
+  const message = $('finance-review-message');
+  list.replaceChildren(); message.textContent = 'Cargando revisiones pendientes...';
+  try {
+    const [intents, notices, payments, recorded] = await Promise.all([
+      request('/finance/payment-intents?status=pending'),
+      request('/finance/bank-notices?status=pending'),
+      request('/finance/unallocated-payments'),
+      request('/payments')
+    ]);
+    message.textContent = `${intents.length} declaraciones · ${notices.length} avisos · ${payments.length} pagos históricos por asignar · ${recorded.length} pagos registrados.`;
+    list.append(element('h3', '', 'Declaraciones pendientes'));
+    if (!intents.length) list.append(element('p', 'empty-state', 'No hay declaraciones pendientes.'));
+    intents.forEach(intent => {
+      const card=element('article','user-card');
+      card.append(element('h4','',`${intent.property} · ${intent.reference}`),element('p','',`$ ${Number(intent.amount).toLocaleString('es-CO')} · ${intent.allocations.map(row=>`obligación #${row.obligation_id}: $${Number(row.amount).toLocaleString('es-CO')}`).join(' · ')}`));
+      const date=document.createElement('input');date.type='datetime-local';const now=new Date();date.value=new Date(now.getTime()-now.getTimezoneOffset()*60000).toISOString().slice(0,16);date.setAttribute('aria-label','Fecha y hora del pago');
+      const confirm=element('button','','Confirmar pago');confirm.type='button';confirm.addEventListener('click',async()=>{try{const result=await request(`/finance/payment-intents/${intent.id}/confirm`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({paid_at:new Date(date.value).toISOString()})});await refreshFinanceReview();await refreshObligations();message.textContent='Pago confirmado. ';const receipt=element('a','button secondary','Abrir recibo PDF');receipt.href=result.receipt;receipt.target='_blank';receipt.rel='noopener';message.append(receipt);}catch(error){message.textContent=error.message;}});
+      card.append(date,confirm);list.append(card);
+    });
+    list.append(element('h3','','Avisos bancarios por revisar'));
+    if (!notices.length) list.append(element('p','empty-state','No hay avisos pendientes.'));
+    notices.forEach(notice=>{
+      const card=element('article','user-card');
+      card.append(element('h4','',`${notice.sender||'Remitente desconocido'} · ${notice.reference||'sin referencia'}`),element('p','',`Contrato: ${notice.contract_id??'no identificado'} · Importe: ${notice.amount?`$ ${Number(notice.amount).toLocaleString('es-CO')}`:'no identificado'} · ${notice.review_reason}`));
+      const matches=intents.filter(item=>item.contract_id===notice.contract_id&&Number(item.amount)===Number(notice.amount)&&(!notice.reference||item.reference===notice.reference));
+      if(matches.length){const select=document.createElement('select');matches.forEach(item=>{const option=document.createElement('option');option.value=item.id;option.textContent=`${item.reference} · $ ${Number(item.amount).toLocaleString('es-CO')}`;select.append(option);});const match=element('button','','Conciliar aviso');match.type='button';match.addEventListener('click',async()=>{try{const result=await request(`/finance/bank-notices/${notice.id}/match`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({intent_id:Number(select.value)})});await refreshFinanceReview();await refreshObligations();message.textContent='Aviso conciliado. ';const receipt=element('a','button secondary','Abrir recibo PDF');receipt.href=result.receipt;receipt.target='_blank';receipt.rel='noopener';message.append(receipt);}catch(error){message.textContent=error.message;}});card.append(select,match);}
+      const reject=element('button','secondary','Rechazar');reject.type='button';reject.addEventListener('click',async()=>{const reason=window.prompt('Motivo del rechazo (mínimo 5 caracteres):');if(!reason)return;try{await request(`/finance/bank-notices/${notice.id}/reject`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({reason})});await refreshFinanceReview();}catch(error){message.textContent=error.message;}});card.append(reject);list.append(card);
+    });
+    list.append(element('h3','','Pagos históricos sin asignar'));
+    if(!payments.length)list.append(element('p','empty-state','No hay pagos históricos pendientes de asignación.'));
+    payments.forEach(payment=>{
+      const card=element('form','user-card');card.append(element('h4','',`Pago #${payment.id} · Contrato #${payment.contract_id}`),element('p','',`$ ${Number(payment.amount).toLocaleString('es-CO')} · ${payment.reference} · ${payment.paid_at}`));
+      financeObligations.filter(row=>row.contract_id===payment.contract_id&&Number(row.total_outstanding)>0).forEach(row=>{const label=element('label','','Obligación '+row.id+' · saldo $ '+Number(row.total_outstanding).toLocaleString('es-CO'));const amount=document.createElement('input');amount.type='number';amount.min='0';amount.max=row.total_outstanding;amount.step='0.01';amount.value='0';amount.dataset.obligationId=row.id;label.append(amount);card.append(label);});
+      const submit=element('button','','Guardar asignación');submit.type='submit';card.append(submit);
+      card.addEventListener('submit',async event=>{event.preventDefault();const allocations=[...card.querySelectorAll('[data-obligation-id]')].filter(input=>Number(input.value)>0).map(input=>({obligation_id:Number(input.dataset.obligationId),amount:Number(input.value)}));try{await request(`/finance/unallocated-payments/${payment.id}/allocate`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({allocations})});await refreshFinanceReview();await refreshObligations();}catch(error){message.textContent=error.message;}});list.append(card);
+    });
+    list.append(element('h3','','Pagos registrados'));
+    if(!recorded.length)list.append(element('p','empty-state','Aún no hay pagos registrados.'));
+    recorded.forEach(payment=>{const row=element('article','user-card');row.append(element('p','',`Contrato #${payment.contract_id} · $ ${Number(payment.amount).toLocaleString('es-CO')} · ${new Date(payment.paid_at).toLocaleString('es-CO')} · ${payment.status} · Ref. ${payment.reference}`));const receipt=element('a','button secondary','Recibo PDF');receipt.href=`/api/payments/${payment.id}/receipt`;receipt.target='_blank';receipt.rel='noopener';row.append(receipt);list.append(row);});
+  } catch(error) { message.textContent=error.message; }
+}
+
+async function generateObligations() {
+  const now = new Date();
+  const month = now.getMonth() + 1;
+  const year = now.getFullYear();
+  if (!window.confirm(`Se crearán las obligaciones faltantes de ${String(month).padStart(2, '0')}/${year}, en la base conectada a esta aplicación. ¿Continuar?`)) return;
+  try {
+    const result = await request('/obligations/generate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ year, month }) });
+    $('obligation-message').textContent = `${result.created} obligación(es) nueva(s); la operación es idempotente.`;
+    await refreshObligations();
+  } catch (error) { $('obligation-message').textContent = error.message; }
+}
+
+async function loadOwnerPayments() {
+  try {
+    const payments = await request('/payments');
+    const content = $('content');
+    content.replaceChildren(element('p', '', `${payments.length} pago(s) registrado(s) en tus contratos.`));
+    payments.forEach(payment => {
+      const row = element('p', 'property-owner', `Contrato #${payment.contract_id} · $ ${Number(payment.amount).toLocaleString('es-CO')} · ${new Date(payment.paid_at).toLocaleString('es-CO')} · ${payment.status}`);
+      const receipt = element('a', 'button secondary', 'Recibo PDF');
+      receipt.href = `/api/payments/${payment.id}/receipt`; receipt.target = '_blank'; receipt.rel = 'noopener';
+      row.append(' ', receipt); content.append(row);
+    });
+  } catch (error) { $('content').textContent = `Tus propiedades están disponibles. No se pudieron cargar los pagos: ${error.message}`; }
+}
+
+async function refreshChargeConcepts() {
+  const list = $('charge-concepts-list');
+  try {
+    const concepts = await request('/charge-concepts');
+    list.replaceChildren();
+    if (!concepts.length) list.append(element('p', 'empty-state', 'No hay conceptos configurados.'));
+    concepts.forEach(concept => {
+      const card = element('article', 'user-card');
+      card.append(element('h3', '', concept.name));
+      if (concept.description) card.append(element('p', 'property-owner', concept.description));
+      card.append(element('span', concept.active ? 'status active' : 'status inactive', concept.active ? 'Activo' : 'Inactivo'));
+      const edit = element('button', 'secondary', 'Editar'); edit.type = 'button';
+      edit.addEventListener('click', async () => {
+        const name = window.prompt('Nombre del concepto:', concept.name);
+        if (name === null) return;
+        const description = window.prompt('Descripción:', concept.description || '');
+        if (description === null) return;
+        try {
+          await request(`/charge-concepts/${concept.id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, description, active: concept.active }) });
+          await refreshChargeConcepts();
+        } catch (error) { window.alert(error.message); }
+      });
+      const toggle = element('button', 'secondary', concept.active ? 'Desactivar' : 'Activar'); toggle.type = 'button';
+      toggle.addEventListener('click', async () => {
+        try {
+          await request(`/charge-concepts/${concept.id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ active: !concept.active }) });
+          await refreshChargeConcepts();
+        } catch (error) { window.alert(error.message); }
+      });
+      card.append(edit, toggle); list.append(card);
+    });
+  } catch (error) { $('charge-concept-message').textContent = error.message; }
+}
+
+async function saveChargeConcept(event) {
+  event.preventDefault();
+  $('charge-concept-message').textContent = '';
+  try {
+    await request('/charge-concepts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: $('charge-concept-name').value.trim(), description: $('charge-concept-description').value.trim() || null }) });
+    $('charge-concept-form').reset();
+    $('charge-concept-message').textContent = 'Concepto creado.';
+    await refreshChargeConcepts();
+  } catch (error) { $('charge-concept-message').textContent = error.message; }
+}
+
+async function refreshUsers() {
+  if (!isAdmin()) return;
+  $('user-message').textContent = 'Cargando usuarios...';
+  const params = new URLSearchParams();
+  const role = $('user-role-filter').value;
+  const status = $('user-status-filter').value || 'all';
+  if (role) params.set('role', role);
+  params.set('status', status);
+  try {
+    users = await request(`/users?${params.toString()}`);
+    $('user-message').textContent = `${users.length} usuario(s) consultado(s).`;
+    renderUsers();
+  } catch (error) {
+    $('user-message').textContent = error.message;
+    $('users-list').replaceChildren();
+  }
+}
+
+function roleLabel(role) {
+  return ({ owner: 'Propietario', tenant: 'Inquilino', admin: 'Administrador', super_admin: 'Superadministrador' })[role] || role;
+}
+
+function renderUsers() {
+  const query = $('user-search').value.trim().toLocaleLowerCase();
+  const visible = users.filter(user => `${user.full_name} ${user.email} ${roleLabel(user.role)}`.toLocaleLowerCase().includes(query));
+  const list = $('users-list');
+  list.replaceChildren();
+  if (!visible.length) {
+    list.append(element('p', 'empty-state', 'No hay usuarios que coincidan con la búsqueda.'));
+    return;
+  }
+  visible.forEach(user => {
+    const card = element('article', 'user-card');
+    const heading = element('div', 'property-heading');
+    heading.append(element('h3', '', user.full_name));
+    heading.append(element('span', user.is_active ? 'status active' : 'status inactive', user.is_active ? 'Activo' : 'Inactivo'));
+    card.append(heading);
+    card.append(element('p', '', user.email));
+    if (user.phone) card.append(element('p', '', `Teléfono: ${user.phone}`));
+    card.append(element('p', '', `Rol: ${roleLabel(user.role)}`));
+    if (['owner', 'tenant'].includes(user.role)) {
+      const identity = user.has_identity
+        ? `${user.identity_type || 'Documento'} · ${user.identity_number_masked || '••••'}`
+        : 'No registrado';
+      card.append(element('p', '', `Identificación: ${identity}`));
+    }
+    const actions = element('div', 'property-actions');
+    const edit = element('button', 'secondary', 'Editar');
+    edit.type = 'button';
+    edit.addEventListener('click', () => openUserEditor(user));
+    actions.append(edit);
+    if (user.id !== currentUser.id) {
+      const toggle = element('button', user.is_active ? 'danger-button' : 'secondary', user.is_active ? 'Desactivar' : 'Activar');
+      toggle.type = 'button';
+      toggle.addEventListener('click', () => changeUserStatus(user));
+      actions.append(toggle);
+    }
+    card.append(actions);
+    list.append(card);
+  });
+}
+
+function openUserEditor(user = null) {
+  editingUser = user;
+  $('user-form').reset();
+  $('user-form-error').textContent = '';
+  $('user-editor-title').textContent = user ? `Editar usuario #${user.id}` : 'Crear usuario';
+  $('user-name').value = user?.full_name || '';
+  $('user-email').value = user?.email || '';
+  $('user-phone').value = user?.phone || '';
+  $('user-role').value = user?.role || (currentUser.role === 'admin' ? 'owner' : 'owner');
+  $('user-role').disabled = Boolean(user);
+  $('user-password').required = !user;
+  $('user-password').disabled = Boolean(user);
+  $('user-password-label').hidden = Boolean(user);
+  const identityAllowed = !user || ['owner', 'tenant'].includes(user.role);
+  $('user-identity-type').disabled = !identityAllowed;
+  $('user-identity-number').disabled = !identityAllowed;
+  $('user-identity-type').value = '';
+  $('user-identity-number').value = '';
+  if (user && ['owner', 'tenant'].includes(user.role)) {
+    $('user-identity-type').value = user.identity_type || '';
+    $('user-identity-number').placeholder = user.has_identity
+      ? `Documento actual: ${user.identity_number_masked}. Ingrese uno nuevo para reemplazarlo.`
+      : 'Número de documento';
+  } else {
+    $('user-identity-number').placeholder = 'Número de documento';
+  }
+  $('user-editor').hidden = false;
+  $('user-editor').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function closeUserEditor() {
+  editingUser = null;
+  $('user-editor').hidden = true;
+  $('user-form').reset();
+  $('user-role').disabled = false;
+  $('user-password').disabled = false;
+  $('user-password').required = false;
+  $('user-password-label').hidden = false;
+  $('user-form-error').textContent = '';
+}
+
+async function saveUser(event) {
+  event.preventDefault();
+  $('user-form-error').textContent = '';
+  const role = $('user-role').value;
+  const identityType = $('user-identity-type').value;
+  const identityNumber = $('user-identity-number').value.trim();
+  if (['owner', 'tenant'].includes(role) && Boolean(identityType) !== Boolean(identityNumber) && !editingUser) {
+    $('user-form-error').textContent = 'Para registrar identificación debe indicar tipo y número de documento.';
+    return;
+  }
+  if (editingUser && Boolean(identityType) !== Boolean(identityNumber) && identityNumber) {
+    $('user-form-error').textContent = 'Para actualizar identificación debe indicar tipo y número de documento.';
+    return;
+  }
+  try {
+    if (editingUser) {
+      await request(`/users/${editingUser.id}`, {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ full_name: $('user-name').value.trim(), email: $('user-email').value.trim(), phone: $('user-phone').value.trim() || null })
+      });
+      if (['owner', 'tenant'].includes(editingUser.role) && identityType && identityNumber) {
+        await request(`/users/${editingUser.id}/identity`, {
+          method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ identity_type: identityType, identity_number: identityNumber })
+        });
+      }
+    } else {
+      const payload = {
+        full_name: $('user-name').value.trim(), email: $('user-email').value.trim(),
+        phone: $('user-phone').value.trim() || null, role, password: $('user-password').value
+      };
+      if (['owner', 'tenant'].includes(role) && identityType && identityNumber) {
+        payload.identity_type = identityType;
+        payload.identity_number = identityNumber;
+      }
+      await request('/users', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
+      });
+    }
+    closeUserEditor();
+    await refreshUsers();
+    if (isAdmin()) owners = await request('/users/owners');
+  } catch (error) {
+    $('user-form-error').textContent = error.message;
+  }
+}
+
+async function changeUserStatus(user) {
+  const activate = !user.is_active;
+  const action = activate ? 'activar' : 'desactivar';
+  if (!window.confirm(`¿Confirma que desea ${action} a ${user.full_name}?`)) return;
+  try {
+    await request(`/users/${user.id}/status`, {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ is_active: activate })
+    });
+    await refreshUsers();
+    owners = await request('/users/owners');
+  } catch (error) {
+    window.alert(error.message);
   }
 }
 
@@ -141,12 +636,9 @@ function renderProperties() {
   const filter = $('property-filter').value;
   const visible = properties.filter(property => {
     const matchesText = `${property.name} ${property.address}`.toLocaleLowerCase().includes(search);
-    const matchesStatus = filter === 'all' ||
-      (filter === 'active' && property.is_active) ||
-      (filter === 'inactive' && !property.is_active);
+    const matchesStatus = filter === 'all' || (filter === 'active' && property.is_active) || (filter === 'inactive' && !property.is_active);
     return matchesText && matchesStatus;
   });
-
   const list = $('properties-list');
   list.replaceChildren();
   if (!visible.length) {
@@ -159,180 +651,104 @@ function renderProperties() {
 function buildPropertyCard(property) {
   const card = element('article', 'property-card');
   const heading = element('div', 'property-heading');
-  const title = element('h3', '', property.name);
-  const status = element('span', property.is_active ? 'status active' : 'status inactive',
-    property.is_active ? 'Activa' : 'Inactiva');
-  heading.append(title, status);
-  card.append(heading);
-  card.append(element('p', 'property-address', property.address));
-
-  const owner = owners.find(item => item.id === property.owner_id);
-  card.append(element('p', 'property-owner',
-    `Propietario: ${owner ? owner.full_name : `ID ${property.owner_id}`}`));
+  heading.append(element('h3', '', property.name));
+  heading.append(element('span', property.is_active ? 'status active' : 'status inactive', property.is_active ? 'Activa' : 'Inactiva'));
+  card.append(heading, element('p', 'property-address', property.address));
+  if (isAdmin()) {
+    const owner = owners.find(item => item.id === property.owner_id);
+    card.append(element('p', 'property-owner', `Propietario: ${owner ? owner.full_name : `ID ${property.owner_id}`}`));
+  }
   if (property.description) card.append(element('p', 'property-description', property.description));
-
   if (isAdmin()) {
     const actions = element('div', 'property-actions');
     const edit = element('button', 'secondary', 'Editar');
-    edit.type = 'button';
-    edit.addEventListener('click', () => openPropertyEditor(property));
-    const toggle = element('button', 'secondary',
-      property.is_active ? 'Desactivar' : 'Activar');
-    toggle.type = 'button';
-    toggle.addEventListener('click', () => changePropertyStatus(property));
+    edit.type = 'button'; edit.addEventListener('click', () => openPropertyEditor(property));
+    const toggle = element('button', 'secondary', property.is_active ? 'Desactivar' : 'Activar');
+    toggle.type = 'button'; toggle.addEventListener('click', () => changePropertyStatus(property));
     const upload = element('button', 'secondary', 'Agregar foto');
     upload.type = 'button';
     const fileInput = element('input', 'visually-hidden');
-    fileInput.type = 'file';
-    fileInput.accept = 'image/jpeg,image/png,image/webp';
-    fileInput.addEventListener('change', () => {
-      if (fileInput.files && fileInput.files[0]) uploadPropertyPhoto(property, fileInput.files[0]);
-      fileInput.value = '';
-    });
+    fileInput.type = 'file'; fileInput.accept = 'image/jpeg,image/png,image/webp';
+    fileInput.addEventListener('change', () => { if (fileInput.files && fileInput.files[0]) uploadPropertyPhoto(property, fileInput.files[0]); fileInput.value = ''; });
     upload.addEventListener('click', () => fileInput.click());
-    actions.append(edit, toggle, upload, fileInput);
-    card.append(actions);
+    actions.append(edit, toggle, upload, fileInput); card.append(actions);
   }
-
   const gallery = element('div', 'photo-gallery');
   if (property.photos && property.photos.length) {
     property.photos.forEach((_, index) => {
       const photo = element('div', 'photo-item');
       const image = element('img', 'property-photo');
-      image.alt = `Fotografía ${index + 1} de ${property.name}`;
-      photo.append(image);
-      loadPhoto(property.id, index, image);
+      image.alt = `Fotografía ${index + 1} de ${property.name}`; photo.append(image); loadPhoto(property.id, index, image);
       if (isAdmin()) {
         const remove = element('button', 'photo-delete', 'Eliminar foto');
-        remove.type = 'button';
-        remove.addEventListener('click', () => deletePropertyPhoto(property, index));
-        photo.append(remove);
+        remove.type = 'button'; remove.addEventListener('click', () => deletePropertyPhoto(property, index)); photo.append(remove);
       }
       gallery.append(photo);
     });
-  } else {
-    gallery.append(element('p', 'empty-photo', 'Sin fotografías registradas.'));
-  }
+  } else gallery.append(element('p', 'empty-photo', 'Sin fotografías registradas.'));
   card.append(gallery);
   return card;
 }
 
 async function loadPhoto(propertyId, index, image) {
   try {
-    const response = await fetch(`${api}/properties/${propertyId}/photos/${index}`, {
-      headers: { Authorization: `Bearer ${token}` }
-    });
+    const response = await fetch(`${api}/properties/${propertyId}/photos/${index}`, { headers: { Authorization: `Bearer ${token}` } });
     if (!response.ok) throw new Error('No disponible');
-    const url = URL.createObjectURL(await response.blob());
-    photoObjectUrls.add(url);
-    image.src = url;
-  } catch (_) {
-    image.alt = 'No fue posible cargar esta fotografía';
-    image.classList.add('photo-unavailable');
-  }
+    const url = URL.createObjectURL(await response.blob()); photoObjectUrls.add(url); image.src = url;
+  } catch (_) { image.alt = 'No fue posible cargar esta fotografía'; image.classList.add('photo-unavailable'); }
 }
 
 async function changePropertyStatus(property) {
   const action = property.is_active ? 'desactivar' : 'activar';
   if (!window.confirm(`¿Confirma que desea ${action} la propiedad "${property.name}"?`)) return;
   try {
-    await request(`/properties/${property.id}/status`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ is_active: !property.is_active })
-    });
+    await request(`/properties/${property.id}/status`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ is_active: !property.is_active }) });
     await refreshProperties();
-  } catch (error) {
-    window.alert(error.message);
-  }
+  } catch (error) { window.alert(error.message); }
 }
 
 async function uploadPropertyPhoto(property, file) {
-  const form = new FormData();
-  form.append('file', file);
-  try {
-    await request(`/properties/${property.id}/photos`, { method: 'POST', body: form });
-    await refreshProperties();
-  } catch (error) {
-    window.alert(error.message);
-  }
+  const form = new FormData(); form.append('file', file);
+  try { await request(`/properties/${property.id}/photos`, { method: 'POST', body: form }); await refreshProperties(); }
+  catch (error) { window.alert(error.message); }
 }
 
 async function deletePropertyPhoto(property, index) {
   if (!window.confirm('¿Confirma que desea eliminar esta fotografía?')) return;
-  try {
-    await request(`/properties/${property.id}/photos/${index}`, { method: 'DELETE' });
-    await refreshProperties();
-  } catch (error) {
-    window.alert(error.message);
-  }
+  try { await request(`/properties/${property.id}/photos/${index}`, { method: 'DELETE' }); await refreshProperties(); }
+  catch (error) { window.alert(error.message); }
 }
 
 function openPropertyEditor(property = null) {
   editingProperty = property;
-  $('property-form').reset();
-  $('property-form-error').textContent = '';
+  $('property-form').reset(); $('property-form-error').textContent = '';
   $('property-editor-title').textContent = property ? 'Editar propiedad' : 'Nueva propiedad';
   $('property-name').value = property?.name || '';
   $('property-address').value = property?.address || '';
   $('property-description').value = property?.description || '';
-
-  const select = $('property-owner');
-  select.replaceChildren();
+  const select = $('property-owner'); select.replaceChildren();
   const activeOwners = owners.filter(owner => owner.is_active);
-  activeOwners.forEach(owner => {
-    const option = element('option', '', `${owner.full_name} · ${owner.email}`);
-    option.value = owner.id;
-    select.append(option);
-  });
-
+  activeOwners.forEach(owner => { const option = element('option', '', `${owner.full_name} · ${owner.email}`); option.value = owner.id; select.append(option); });
   if (property && !activeOwners.some(owner => owner.id === property.owner_id)) {
     const current = owners.find(owner => owner.id === property.owner_id);
-    const option = element('option', '',
-      current ? `${current.full_name} · inactivo (asignación actual)` : `Propietario ID ${property.owner_id}`);
-    option.value = property.owner_id;
-    option.disabled = true;
-    select.append(option);
+    const option = element('option', '', current ? `${current.full_name} · inactivo (asignación actual)` : `Propietario ID ${property.owner_id}`);
+    option.value = property.owner_id; option.disabled = true; select.append(option);
   }
   if (property) select.value = String(property.owner_id);
-  $('property-editor').hidden = false;
-  $('property-editor').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  $('property-editor').hidden = false; $('property-editor').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
-function closePropertyEditor() {
-  editingProperty = null;
-  $('property-editor').hidden = true;
-  $('property-form-error').textContent = '';
-}
+function closePropertyEditor() { editingProperty = null; $('property-editor').hidden = true; $('property-form-error').textContent = ''; }
 
 $('property-form').addEventListener('submit', async event => {
-  event.preventDefault();
-  $('property-form-error').textContent = '';
-  const payload = {
-    name: $('property-name').value.trim(),
-    address: $('property-address').value.trim(),
-    owner_id: Number($('property-owner').value),
-    description: $('property-description').value.trim() || null
-  };
+  event.preventDefault(); $('property-form-error').textContent = '';
+  const payload = { name: $('property-name').value.trim(), address: $('property-address').value.trim(), owner_id: Number($('property-owner').value), description: $('property-description').value.trim() || null };
   try {
-    if (editingProperty) {
-      await request(`/properties/${editingProperty.id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      });
-    } else {
-      await request('/properties', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      });
-    }
-    closePropertyEditor();
-    await refreshProperties();
-  } catch (error) {
-    $('property-form-error').textContent = error.message;
-  }
+    if (editingProperty) await request(`/properties/${editingProperty.id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+    else await request('/properties', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+    closePropertyEditor(); await refreshProperties();
+  } catch (error) { $('property-form-error').textContent = error.message; }
 });
 
 showApp();
+handleReportEmailVerification();
