@@ -2,6 +2,8 @@
 
 ## Fase 4 — seguimiento (14-12-2026)
 
+- Bloque outbox web (14-12-2026): el panel financiero filtra entregas de comprobantes en cola, enviándose, enviadas o fallidas; muestra fecha/estado y detalle del error y ofrece reintento solo para fallos. Reutiliza `/api/finance/email-deliveries`, RBAC admin y cola durable; sin migración. Runner protegido: **2 passed, 118 deselected en 4.32 s**, revisión `e3f4a5b6c702`, base aislada; `compileall`, `node --check` y `git diff --check` pasaron. Sin correo externo. Archivos: UI HTML/JS, pruebas HTTP/frontend y documentación. Commit/push de cierre pendientes de esta operación.
+
 - Se cerró el primer bloque de integración: worker IMAP con lectura `BODY.PEEK[]`, acuse posterior a persistencia, reintento implícito por mensaje no confirmado, fingerprint idempotente y captura de errores sin guardar contenido bancario. Conciliación, revisión admin, recibo PDF y cola se reutilizan de Fase 3.
 - API admin `/api/finance/processing-status` y panel muestran estado durable, avisos y estados de outbox. Migración `e3f4a5b6c702` crea `imap_worker_status`; no guarda payload ni credenciales.
 - El admin puede consultar entregas fallidas con metadatos sanitizados y reintentarlas; la acción se audita y vuelve a la cola existente.

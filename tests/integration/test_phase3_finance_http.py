@@ -163,6 +163,7 @@ def test_payment_declaration_exact_confirmation_and_pending_bank_notice(monkeypa
         tenant = _login(client, tenant_email)
         other = _login(client, other_email)
         failed_email_id = _run(_seed_failed_receipt_email(prefix))
+        queued_email_ids = _run(_seed_email_delivery_states(prefix))
         processing = client.get("/api/finance/processing-status", headers=admin)
         assert processing.status_code == 200
         assert {"imap_enabled", "imap_configured", "imap_polling", "imap_status", "last_run_at", "notices", "emails"} <= processing.json().keys()
@@ -174,6 +175,13 @@ def test_payment_declaration_exact_confirmation_and_pending_bank_notice(monkeypa
         failed_email = next(row for row in failures.json() if row["id"] == failed_email_id)
         assert {"body", "attachment_path"}.isdisjoint(failed_email)
         assert client.get("/api/finance/email-deliveries?status=failed", headers=tenant).status_code == 403
+        for status, expected_id in queued_email_ids.items():
+            response = client.get(f"/api/finance/email-deliveries?status={status}", headers=admin)
+            assert response.status_code == 200
+            row = next(item for item in response.json() if item["id"] == expected_id)
+            assert row["status"] == status
+            assert {"body", "attachment_path"}.isdisjoint(row)
+        assert client.get("/api/finance/email-deliveries?status=unknown", headers=admin).status_code == 422
         retried = client.post(f"/api/finance/email-deliveries/{failed_email_id}/retry", headers=admin)
         assert retried.status_code == 200 and retried.json()["status"] == "pending"
         async def stored_retry():
@@ -411,6 +419,18 @@ async def _seed_failed_receipt_email(prefix):
         session.add(row)
         await session.commit()
         return row.id
+
+
+async def _seed_email_delivery_states(prefix):
+    async with SessionLocal() as session:
+        rows = [
+            OutboundEmail(recipient=f"{prefix}.pending@example.com", subject="Recibo en cola", body="", dedupe_key=f"{prefix}:pending", status="pending"),
+            OutboundEmail(recipient=f"{prefix}.sending@example.com", subject="Recibo en envío", body="", dedupe_key=f"{prefix}:sending", status="sending"),
+            OutboundEmail(recipient=f"{prefix}.sent@example.com", subject="Recibo enviado", body="", dedupe_key=f"{prefix}:sent", status="sent", sent_at=datetime.now(timezone.utc)),
+        ]
+        session.add_all(rows)
+        await session.commit()
+        return {row.status: row.id for row in rows}
 
 
 async def _record_missing_reference(fingerprint, contract_id, amount, paid_at):

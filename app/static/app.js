@@ -93,6 +93,7 @@ $('tenant-refresh').addEventListener('click', loadTenantAccount);
 $('generate-obligations').addEventListener('click', generateObligations);
 $('finance-review-refresh').addEventListener('click', refreshFinanceReview);
 $('bank-notice-filter').addEventListener('change', refreshFinanceReview);
+$('email-delivery-filter').addEventListener('change', refreshFinanceReview);
 $('charge-concept-form').addEventListener('submit', saveChargeConcept);
 $('new-property').addEventListener('click', () => openPropertyEditor());
 $('cancel-property').addEventListener('click', closePropertyEditor);
@@ -334,15 +335,16 @@ async function refreshFinanceReview() {
   const list = $('finance-review-list');
   const message = $('finance-review-message');
   const noticeStatus = $('bank-notice-filter').value;
+  const emailStatus = $('email-delivery-filter').value;
   list.replaceChildren(); message.textContent = 'Cargando revisiones pendientes...';
   try {
-    const [intents, notices, payments, recorded, processing, failedEmails] = await Promise.all([
+    const [intents, notices, payments, recorded, processing, emailDeliveries] = await Promise.all([
       request('/finance/payment-intents?status=pending'),
       request(`/finance/bank-notices?status=${encodeURIComponent(noticeStatus)}`),
       request('/finance/unallocated-payments'),
       request('/payments'),
       request('/finance/processing-status'),
-      request('/finance/email-deliveries?status=failed')
+      request(`/finance/email-deliveries?status=${encodeURIComponent(emailStatus)}`)
     ]);
     const noticeCounts = processing.notices || {};
     const emailCounts = processing.emails || {};
@@ -384,18 +386,23 @@ async function refreshFinanceReview() {
       const submit=element('button','','Guardar asignación');submit.type='submit';card.append(submit);
       card.addEventListener('submit',async event=>{event.preventDefault();const allocations=[...card.querySelectorAll('[data-obligation-id]')].filter(input=>Number(input.value)>0).map(input=>({obligation_id:Number(input.dataset.obligationId),amount:Number(input.value)}));try{await request(`/finance/unallocated-payments/${payment.id}/allocate`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({allocations})});await refreshFinanceReview();await refreshObligations();}catch(error){message.textContent=error.message;}});list.append(card);
     });
-    list.append(element('h3', '', 'Correos de comprobante fallidos'));
-    if (!failedEmails.length) list.append(element('p', 'empty-state', 'No hay correos fallidos pendientes de reintento.'));
-    failedEmails.forEach(delivery => {
+    const emailStatusLabel = {pending:'Correos de comprobante en cola',sending:'Correos de comprobante en envío',sent:'Correos de comprobante enviados',failed:'Correos de comprobante fallidos'}[emailStatus];
+    list.append(element('h3', '', emailStatusLabel));
+    if (!emailDeliveries.length) list.append(element('p', 'empty-state', `No hay correos ${emailStatusLabel.toLowerCase()}.`));
+    emailDeliveries.forEach(delivery => {
       const card = element('article', 'user-card');
-      card.append(element('h4', '', delivery.subject), element('p', '', `${delivery.recipient} · intentos: ${delivery.attempts} · error: ${delivery.last_error || 'sin detalle'}`));
-      const retry = element('button', 'secondary', 'Reintentar envío'); retry.type = 'button';
-      retry.addEventListener('click', async () => {
-        retry.disabled = true;
-        try { await request(`/finance/email-deliveries/${delivery.id}/retry`, {method:'POST'}); await refreshFinanceReview(); }
-        catch (error) { retry.disabled = false; message.textContent = error.message; }
-      });
-      card.append(retry); list.append(card);
+      const detail = delivery.status === 'failed' ? `Error: ${delivery.last_error || 'sin detalle'}` : delivery.sent_at ? `Enviado: ${new Date(delivery.sent_at).toLocaleString('es-CO')}` : `Creado: ${new Date(delivery.created_at).toLocaleString('es-CO')}`;
+      card.append(element('h4', '', delivery.subject), element('p', '', `${delivery.recipient} · ${delivery.status} · intentos: ${delivery.attempts} · ${detail}`));
+      if (delivery.status === 'failed') {
+        const retry = element('button', 'secondary', 'Reintentar envío'); retry.type = 'button';
+        retry.addEventListener('click', async () => {
+          retry.disabled = true;
+          try { await request(`/finance/email-deliveries/${delivery.id}/retry`, {method:'POST'}); await refreshFinanceReview(); }
+          catch (error) { retry.disabled = false; message.textContent = error.message; }
+        });
+        card.append(retry);
+      }
+      list.append(card);
     });
     list.append(element('h3','','Pagos registrados'));
     if(!recorded.length)list.append(element('p','empty-state','Aún no hay pagos registrados.'));

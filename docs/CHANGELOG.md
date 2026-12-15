@@ -1,5 +1,12 @@
 # Historial de cambios y validación
 
+## 2026-12-14 — Fase 4, historial de entregas de comprobantes
+
+- El panel financiero ahora consulta las entregas de correo por estado: en cola, en envío, enviadas y fallidas. Presenta destinatario, asunto, intentos, fecha o error; el reintento solo aparece para fallidas. Reutiliza el endpoint admin existente, que omite cuerpo y ruta de adjuntos.
+- La prueba HTTP dirigida verificó las cuatro bandejas con filas sintéticas, autorización admin, respuestas sin cuerpo/ruta de adjunto, rechazo de estado inválido y el reintento existente. La prueba estática comprobó el selector y el filtro en la UI.
+- Runner protegido: **2 passed, 118 deselected en 4.32 s**, revisión `e3f4a5b6c702`, exclusivamente `127.0.0.1:55432/alquileres_test`, sin migración. `compileall`, `node --check app/static/app.js` y `git diff --check` pasaron. No se contactó buzón real ni se envió correo externo.
+- Cambios: `app/static/index.html`, `app/static/app.js`, `tests/integration/test_phase3_finance_http.py`, `tests/test_phase3_finance_frontend.py` y esta documentación; sin cambios de esquema. Commit y push se registrarán al terminar la operación Git de este bloque.
+
 ## 2026-12-14 — Fase 4, durabilidad del worker y recuperación de correos
 
 - **Estado durable IMAP:** migración `e3f4a5b6c702` y modelo `ImapWorkerStatus` guardan ciclo, último éxito, tipo de error y cantidad procesada en PostgreSQL. El endpoint admin lee el registro persistente.

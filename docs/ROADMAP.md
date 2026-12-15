@@ -21,6 +21,7 @@
 7. Diagnóstico de estado: la instancia de pruebas pausa el scheduler intencionalmente. El panel ya diferencia IMAP configurado de polling activo y comunica la pausa en modo pruebas.
 8. La inspección visual del panel financiero fue aprobada por el usuario. No se contactaron buzones bancarios ni SMTP externo; la configuración real se valida por instalación antes de operar auto-confirmación.
 9. Historial administrativo por estado: filtra avisos pendientes, conciliados y rechazados; cada conciliado expone su comprobante PDF. Runner dirigido: 2 passed/118 deselected en 3.82 s, revisión `e3f4a5b6c702`; no requiere migración.
+10. Historial web de la cola de comprobantes: el panel filtra pending/sending/sent/failed con metadatos sanitizados y reintenta únicamente fallidos; backend/API ya existente. Runner protegido: 2 passed, 118 deselected en 4.32 s, revisión `e3f4a5b6c702`, DB aislada; compileall, node y diff-check aprobados. Sin migración ni envío externo. Publicación de este bloque pendiente de commit/push.
 
 ## Fase 3 — Finanzas (bloque actual)
 
