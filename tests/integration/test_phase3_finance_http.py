@@ -295,6 +295,42 @@ def test_payment_declaration_exact_confirmation_and_pending_bank_notice(monkeypa
         _run(_cleanup(contract_id, obligation_ids, user_ids, property_id, [fingerprint, matched_fingerprint, missing_reference_fingerprint, unauthenticated_fingerprint], prefix))
 
 
+def test_confirmed_payment_receipt_is_downloadable_only_by_related_roles(monkeypatch, tmp_path):
+    client = TestClient(app)
+    prefix = f"phase4-receipt-{uuid4().hex}"
+    admin_email, owner_email, tenant_email, other_email, contract_id, obligation_ids, user_ids, property_id = _run(_seed(prefix))
+    monkeypatch.setattr(settings, "receipt_dir", str(tmp_path))
+    try:
+        admin = _login(client, admin_email)
+        owner = _login(client, owner_email)
+        tenant = _login(client, tenant_email)
+        other = _login(client, other_email)
+        intent = client.post(
+            "/api/finance/payment-intents",
+            headers=tenant,
+            json={"contract_id": contract_id, "allocations": [{"obligation_id": obligation_ids[0], "amount": "500.00"}]},
+        )
+        assert intent.status_code == 200, intent.text
+        confirmed = client.post(
+            f"/api/finance/payment-intents/{intent.json()['id']}/confirm",
+            headers=admin,
+            json={"paid_at": datetime.now(timezone.utc).isoformat()},
+        )
+        assert confirmed.status_code == 200, confirmed.text
+        payment_id = confirmed.json()["id"]
+        receipt_path = f"/api/payments/{payment_id}/receipt"
+        for role_headers in (admin, owner, tenant):
+            response = client.get(receipt_path, headers=role_headers)
+            assert response.status_code == 200
+            assert response.headers["content-type"] == "application/pdf"
+            assert response.content.startswith(b"%PDF-")
+        assert client.get(receipt_path, headers=other).status_code == 403
+        assert client.get(receipt_path).status_code == 401
+        assert (tmp_path / f"recibo-{payment_id}.pdf").is_file()
+    finally:
+        _run(_cleanup(contract_id, obligation_ids, user_ids, property_id, [], prefix))
+
+
 def test_imap_poll_retries_unacknowledged_message_and_persists_worker_status(monkeypatch):
     import app.services.imap_worker as worker
     from email.message import EmailMessage

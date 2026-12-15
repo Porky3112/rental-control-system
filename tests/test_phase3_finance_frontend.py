@@ -31,6 +31,10 @@ def test_finance_panels_and_contract_rules_are_present_in_served_frontend():
     assert "request(`/finance/email-deliveries?status=${encodeURIComponent(emailStatus)}`)" in app_js
     assert "delivery.status === 'failed'" in app_js
     assert "email-deliveries/${delivery.id}/retry" in app_js
+    assert "function attachReceiptDownload(link, path, paymentId)" in app_js
+    assert "fetch(link.href, { headers })" in app_js
+    assert "Authorization: `Bearer ${token}`" in app_js
+    assert "link.target = '_blank'" not in app_js
     assert "encodeURIComponent(noticeStatus)" in app_js
     assert "request('/finance/unallocated-payments')" in app_js
     assert "late_fee_daily_rate" in contracts_js

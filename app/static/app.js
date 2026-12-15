@@ -39,6 +39,47 @@ async function request(path, options = {}) {
   return response.json();
 }
 
+function attachReceiptDownload(link, path, paymentId) {
+  link.href = path.startsWith('/api/') ? path : `${api}${path}`;
+  link.removeAttribute('target');
+  link.addEventListener('click', async event => {
+    event.preventDefault();
+    link.setAttribute('aria-busy', 'true');
+    try {
+      const headers = token ? { Authorization: `Bearer ${token}` } : {};
+      const response = await fetch(link.href, { headers });
+      if (!response.ok) {
+        let detail = 'No fue posible descargar el recibo';
+        try { const data = await response.json(); if (data.detail) detail = data.detail; } catch (_) {}
+        throw new Error(detail);
+      }
+      const file = await response.blob();
+      if (file.type !== 'application/pdf') throw new Error('La respuesta no es un comprobante PDF válido');
+      const objectUrl = URL.createObjectURL(file);
+      const download = document.createElement('a');
+      download.href = objectUrl;
+      download.download = `recibo-${paymentId}.pdf`;
+      document.body.append(download);
+      download.click();
+      download.remove();
+      setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
+      if (link.nextElementSibling?.dataset.receiptError === 'true') link.nextElementSibling.remove();
+    } catch (error) {
+      link.title = error.message;
+      link.setAttribute('aria-label', `No se pudo descargar el recibo: ${error.message}`);
+      let status = link.nextElementSibling;
+      if (status?.dataset.receiptError !== 'true') {
+        status = element('span', 'message');
+        status.dataset.receiptError = 'true';
+        link.after(status);
+      }
+      status.textContent = `No se pudo descargar el recibo: ${error.message}`;
+    } finally {
+      link.removeAttribute('aria-busy');
+    }
+  });
+}
+
 function clearPhotoUrls() {
   for (const url of photoObjectUrls) URL.revokeObjectURL(url);
   photoObjectUrls.clear();
@@ -241,7 +282,7 @@ async function loadTenantAccount() {
       lease.payments.forEach(payment => {
         const row = element('p', 'property-owner', `$ ${Number(payment.amount).toLocaleString('es-CO')} · ${new Date(payment.paid_at).toLocaleString('es-CO')} · Ref. ${payment.reference}`);
         const receipt = element('a', 'button secondary', 'Descargar recibo PDF');
-        receipt.href = payment.receipt; receipt.target = '_blank'; receipt.rel = 'noopener';
+        attachReceiptDownload(receipt, payment.receipt, payment.id);
         row.append(' ', receipt); payments.append(row);
       });
       card.append(payments); account.append(card);
@@ -361,7 +402,7 @@ async function refreshFinanceReview() {
       const card=element('article','user-card');
       card.append(element('h4','',`${intent.property} · ${intent.reference}`),element('p','',`$ ${Number(intent.amount).toLocaleString('es-CO')} · ${intent.allocations.map(row=>`obligación #${row.obligation_id}: $${Number(row.amount).toLocaleString('es-CO')}`).join(' · ')}`));
       const date=document.createElement('input');date.type='datetime-local';const now=new Date();date.value=new Date(now.getTime()-now.getTimezoneOffset()*60000).toISOString().slice(0,16);date.setAttribute('aria-label','Fecha y hora del pago');
-      const confirm=element('button','','Confirmar pago');confirm.type='button';confirm.addEventListener('click',async()=>{try{const result=await request(`/finance/payment-intents/${intent.id}/confirm`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({paid_at:new Date(date.value).toISOString()})});await refreshFinanceReview();await refreshObligations();message.textContent='Pago confirmado. ';const receipt=element('a','button secondary','Abrir recibo PDF');receipt.href=result.receipt;receipt.target='_blank';receipt.rel='noopener';message.append(receipt);}catch(error){message.textContent=error.message;}});
+      const confirm=element('button','','Confirmar pago');confirm.type='button';confirm.addEventListener('click',async()=>{try{const result=await request(`/finance/payment-intents/${intent.id}/confirm`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({paid_at:new Date(date.value).toISOString()})});await refreshFinanceReview();await refreshObligations();message.textContent='Pago confirmado. ';const receipt=element('a','button secondary','Descargar recibo PDF');attachReceiptDownload(receipt,result.receipt,result.id);message.append(receipt);}catch(error){message.textContent=error.message;}});
       card.append(date,confirm);list.append(card);
     });
     const noticeStatusLabel = {pending:'Avisos bancarios pendientes',matched:'Avisos bancarios conciliados',rejected:'Avisos bancarios rechazados'}[noticeStatus];
@@ -371,11 +412,11 @@ async function refreshFinanceReview() {
       const card=element('article','user-card');
       card.append(element('h4','',`${notice.sender||'Remitente desconocido'} · ${notice.reference||'sin referencia'}`),element('p','',`Contrato: ${notice.contract_id??'no identificado'} · Importe: ${notice.amount?`$ ${Number(notice.amount).toLocaleString('es-CO')}`:'no identificado'} · ${notice.review_reason}`));
       if (notice.status === 'matched' && notice.payment_id) {
-        const receipt=element('a','button secondary','Abrir recibo PDF');receipt.href=`/api/payments/${notice.payment_id}/receipt`;receipt.target='_blank';receipt.rel='noopener';card.append(receipt);
+        const receipt=element('a','button secondary','Descargar recibo PDF');attachReceiptDownload(receipt,`/api/payments/${notice.payment_id}/receipt`,notice.payment_id);card.append(receipt);
       }
       if (notice.status !== 'pending') { list.append(card); return; }
       const matches=intents.filter(item=>item.contract_id===notice.contract_id&&Number(item.amount)===Number(notice.amount)&&(!notice.reference||item.reference===notice.reference));
-      if(matches.length){const select=document.createElement('select');matches.forEach(item=>{const option=document.createElement('option');option.value=item.id;option.textContent=`${item.reference} · $ ${Number(item.amount).toLocaleString('es-CO')}`;select.append(option);});const match=element('button','','Conciliar aviso');match.type='button';match.addEventListener('click',async()=>{try{const result=await request(`/finance/bank-notices/${notice.id}/match`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({intent_id:Number(select.value)})});await refreshFinanceReview();await refreshObligations();message.textContent='Aviso conciliado. ';const receipt=element('a','button secondary','Abrir recibo PDF');receipt.href=result.receipt;receipt.target='_blank';receipt.rel='noopener';message.append(receipt);}catch(error){message.textContent=error.message;}});card.append(select,match);}
+      if(matches.length){const select=document.createElement('select');matches.forEach(item=>{const option=document.createElement('option');option.value=item.id;option.textContent=`${item.reference} · $ ${Number(item.amount).toLocaleString('es-CO')}`;select.append(option);});const match=element('button','','Conciliar aviso');match.type='button';match.addEventListener('click',async()=>{try{const result=await request(`/finance/bank-notices/${notice.id}/match`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({intent_id:Number(select.value)})});await refreshFinanceReview();await refreshObligations();message.textContent='Aviso conciliado. ';const receipt=element('a','button secondary','Descargar recibo PDF');attachReceiptDownload(receipt,result.receipt,result.payment_id);message.append(receipt);}catch(error){message.textContent=error.message;}});card.append(select,match);}
       const reject=element('button','secondary','Rechazar');reject.type='button';reject.addEventListener('click',async()=>{const reason=window.prompt('Motivo del rechazo (mínimo 5 caracteres):');if(!reason)return;try{await request(`/finance/bank-notices/${notice.id}/reject`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({reason})});await refreshFinanceReview();}catch(error){message.textContent=error.message;}});card.append(reject);list.append(card);
     });
     list.append(element('h3','','Pagos históricos sin asignar'));
@@ -406,7 +447,7 @@ async function refreshFinanceReview() {
     });
     list.append(element('h3','','Pagos registrados'));
     if(!recorded.length)list.append(element('p','empty-state','Aún no hay pagos registrados.'));
-    recorded.forEach(payment=>{const row=element('article','user-card');row.append(element('p','',`Contrato #${payment.contract_id} · $ ${Number(payment.amount).toLocaleString('es-CO')} · ${new Date(payment.paid_at).toLocaleString('es-CO')} · ${payment.status} · Ref. ${payment.reference}`));const receipt=element('a','button secondary','Recibo PDF');receipt.href=`/api/payments/${payment.id}/receipt`;receipt.target='_blank';receipt.rel='noopener';row.append(receipt);list.append(row);});
+    recorded.forEach(payment=>{const row=element('article','user-card');row.append(element('p','',`Contrato #${payment.contract_id} · $ ${Number(payment.amount).toLocaleString('es-CO')} · ${new Date(payment.paid_at).toLocaleString('es-CO')} · ${payment.status} · Ref. ${payment.reference}`));const receipt=element('a','button secondary','Descargar recibo PDF');attachReceiptDownload(receipt,`/api/payments/${payment.id}/receipt`,payment.id);row.append(receipt);list.append(row);});
   } catch(error) { message.textContent=error.message; }
 }
 
@@ -430,7 +471,7 @@ async function loadOwnerPayments() {
     payments.forEach(payment => {
       const row = element('p', 'property-owner', `Contrato #${payment.contract_id} · $ ${Number(payment.amount).toLocaleString('es-CO')} · ${new Date(payment.paid_at).toLocaleString('es-CO')} · ${payment.status}`);
       const receipt = element('a', 'button secondary', 'Recibo PDF');
-      receipt.href = `/api/payments/${payment.id}/receipt`; receipt.target = '_blank'; receipt.rel = 'noopener';
+      attachReceiptDownload(receipt, `/api/payments/${payment.id}/receipt`, payment.id);
       row.append(' ', receipt); content.append(row);
     });
   } catch (error) { $('content').textContent = `Tus propiedades están disponibles. No se pudieron cargar los pagos: ${error.message}`; }

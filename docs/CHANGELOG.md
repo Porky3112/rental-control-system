@@ -1,11 +1,18 @@
 # Historial de cambios y validación
 
+## 2026-12-14 — Fase 4, descarga autenticada de comprobantes
+
+- Los enlaces de comprobante del panel admin, propietario e inquilino descargan el PDF mediante `fetch` con el token Bearer de la sesión y generan una descarga local; muestran el error en la interfaz y liberan la URL temporal. Se elimina la navegación directa que omitía el encabezado JWT.
+- Prueba HTTP genera un PDF real en `tmp_path`, confirma el pago y verifica PDF válido para admin, propietario relacionado e inquilino titular; otro inquilino recibe 403 y una petición anónima 401. Selector frontend verifica el envío del token.
+- Runner protegido: **3 passed, 118 deselected en 6.22 s**, revisión `e3f4a5b6c702`, solo DB aislada; sin migración ni correo externo. `compileall`, `node --check` y `git diff --check` se verifican antes de publicar.
+- Archivos: `app/static/app.js`, pruebas HTTP/frontend y docs de arquitectura, contexto, hoja de ruta y changelog. Sin cambio de esquema. Commit/push de este bloque se anotarán al cierre.
+
 ## 2026-12-14 — Fase 4, historial de entregas de comprobantes
 
 - El panel financiero ahora consulta las entregas de correo por estado: en cola, en envío, enviadas y fallidas. Presenta destinatario, asunto, intentos, fecha o error; el reintento solo aparece para fallidas. Reutiliza el endpoint admin existente, que omite cuerpo y ruta de adjuntos.
 - La prueba HTTP dirigida verificó las cuatro bandejas con filas sintéticas, autorización admin, respuestas sin cuerpo/ruta de adjunto, rechazo de estado inválido y el reintento existente. La prueba estática comprobó el selector y el filtro en la UI.
 - Runner protegido: **2 passed, 118 deselected en 4.32 s**, revisión `e3f4a5b6c702`, exclusivamente `127.0.0.1:55432/alquileres_test`, sin migración. `compileall`, `node --check app/static/app.js` y `git diff --check` pasaron. No se contactó buzón real ni se envió correo externo.
-- Cambios: `app/static/index.html`, `app/static/app.js`, `tests/integration/test_phase3_finance_http.py`, `tests/test_phase3_finance_frontend.py` y esta documentación; sin cambios de esquema. Commit y push se registrarán al terminar la operación Git de este bloque.
+- Cambios: `app/static/index.html`, `app/static/app.js`, `tests/integration/test_phase3_finance_http.py`, `tests/test_phase3_finance_frontend.py` y documentación; sin cambios de esquema. Publicado en commit `5370464` en `feature/fase2-propiedades`.
 
 ## 2026-12-14 — Fase 4, durabilidad del worker y recuperación de correos
 
