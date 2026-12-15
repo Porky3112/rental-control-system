@@ -116,13 +116,18 @@ def _open_unseen():
         status, _ = connection.select(settings.imap_folder)
         if status != "OK":
             raise RuntimeError("No se pudo seleccionar la carpeta IMAP")
-        _, data = connection.search(None, "UNSEEN")
+        status, data = connection.uid("search", None, "UNSEEN")
+        if status != "OK":
+            raise RuntimeError("No se pudieron buscar avisos IMAP sin leer")
         messages = []
-        for message_id in data[0].split():
-            status, response = connection.fetch(message_id, "(BODY.PEEK[])")
+        for message_id in (data[0].split() if data else []):
+            status, response = connection.uid("fetch", message_id, "(BODY.PEEK[])")
+            if status != "OK":
+                raise RuntimeError("No se pudo leer un aviso IMAP")
             raw = next((item[1] for item in response if isinstance(item, tuple)), None)
-            if status == "OK" and raw is not None:
-                messages.append((message_id, raw))
+            if raw is None:
+                raise RuntimeError("La respuesta IMAP no incluyó el mensaje solicitado")
+            messages.append((message_id, raw))
         return connection, messages
     except Exception:
         try:
@@ -133,7 +138,7 @@ def _open_unseen():
 
 
 def _mark_seen(connection, message_id: bytes) -> None:
-    status, _ = connection.store(message_id, "+FLAGS", "(\\Seen)")
+    status, _ = connection.uid("store", message_id, "+FLAGS", "(\\Seen)")
     if status != "OK":
         raise RuntimeError("No se pudo confirmar el procesamiento IMAP")
 

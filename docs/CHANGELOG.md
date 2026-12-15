@@ -1,11 +1,18 @@
 # Historial de cambios y validación
 
+## 2026-12-14 — Fase 4, lectura IMAP con UID estable
+
+- La búsqueda, lectura `BODY.PEEK[]` y confirmación `\Seen` usan ahora UID IMAP estable, evitando confundir números de secuencia si cambia la bandeja durante el ciclo. Errores en búsqueda, lectura o ausencia del cuerpo provocan el fallo del ciclo; el mensaje no se confirma y queda para reintento.
+- Pruebas del servicio IMAP sintético verifican fallo durante persistencia con reintento/acuse posterior y errores de búsqueda/lectura sin acuse.
+- Runner protegido: **2 passed, 120 deselected en 1.36 s**, revisión `e3f4a5b6c702`, solo base aislada. Sin migración ni contacto con buzón real. `compileall`, `node --check` y `git diff --check` pendientes de la verificación final.
+- Archivos: `app/services/imap_worker.py`, prueba HTTP de worker y documentación de operación/arquitectura/contexto/hoja de ruta/changelog. Commit/push se registrarán al cierre.
+
 ## 2026-12-14 — Fase 4, historial de pagos para inquilinos
 
 - `GET /api/payments` ahora admite al rol inquilino y filtra por contratos cuyo `tenant_id` coincide con la sesión. Incluye URL de recibo solo cuando el archivo está registrado. Admin/superadmin y propietario conservan su alcance.
 - “Mi alquiler” consulta este historial además de los contratos activos; el usuario puede acceder a pagos y recibos de contratos terminados. Sin migración.
 - Runner protegido: **3 passed, 118 deselected en 3.43 s**, revisión `e3f4a5b6c702`, DB aislada. Prueba HTTP confirmó historial con contrato terminado, recibo PDF y aislamiento entre inquilinos; prueba de consulta SQL y UI también pasaron. No se enviaron correos externos.
-- Archivos: `app/services/payment_access.py`, `app/routers/payments.py`, `app/static/app.js`, pruebas de autorización/HTTP/frontend y documentación. Commit/push se registrarán al cerrar.
+- Archivos: `app/services/payment_access.py`, `app/routers/payments.py`, `app/static/app.js`, pruebas de autorización/HTTP/frontend y documentación. Publicado en `536056f`.
 
 ## 2026-12-14 — Fase 4, descarga autenticada de comprobantes
 

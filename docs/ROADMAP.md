@@ -23,7 +23,8 @@
 9. Historial administrativo por estado: filtra avisos pendientes, conciliados y rechazados; cada conciliado expone su comprobante PDF. Runner dirigido: 2 passed/118 deselected en 3.82 s, revisión `e3f4a5b6c702`; no requiere migración.
 10. Historial web de la cola de comprobantes: el panel filtra pending/sending/sent/failed con metadatos sanitizados y reintenta únicamente fallidos; backend/API ya existente. Runner protegido: 2 passed, 118 deselected en 4.32 s, revisión `e3f4a5b6c702`, DB aislada; compileall, node y diff-check aprobados. Sin migración ni envío externo. Commit `5370464` publicado.
 11. Descarga del PDF desde la sesión web: UI obtiene el recibo con Bearer y lo descarga como archivo local; prueba HTTP valida generación real y acceso admin/propietario/inquilino, rechazo a otro inquilino y anónimo. Runner: 3 passed, 118 deselected en 6.22 s, DB aislada; sin migración ni correo externo. Commit `fc53a97` publicado.
-12. Historial de pagos para inquilinos: API filtra por su propia identidad y la interfaz conserva recibos de contratos terminados. Runner: 3 passed, 118 deselected en 3.43 s, DB aislada; RBAC, URL PDF y cero resultados para otro inquilino comprobados. Sin migración/correo externo. Publicación pendiente.
+12. Historial de pagos para inquilinos: API filtra por su propia identidad y la interfaz conserva recibos de contratos terminados. Runner: 3 passed, 118 deselected en 3.43 s, DB aislada; RBAC, URL PDF y cero resultados para otro inquilino comprobados. Sin migración/correo externo. Commit `536056f` publicado.
+13. Lectura IMAP por UID: búsqueda, lectura no marcada y acuse usan IDs estables; errores de búsqueda/lectura no se silencian y dejan el mensaje para reintento. Runner sintético: 2 passed, 120 deselected en 1.36 s, revisión `e3f4a5b6c702`, DB aislada. Sin migración/buzón real; publicación pendiente.
 
 ## Fase 3 — Finanzas (bloque actual)
 

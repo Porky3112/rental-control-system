@@ -356,14 +356,20 @@ def test_imap_poll_retries_unacknowledged_message_and_persists_worker_status(mon
     class TestImapService:
         def login(self, *_): return "OK", [b"authenticated"]
         def select(self, *_): return "OK", [b"1"]
-        def search(self, *_): return "OK", [b"7" if not mailbox["seen"] else b""]
-        def fetch(self, message_id, query):
-            assert message_id == b"7" and "BODY.PEEK[]" in query
-            return "OK", [(b"7 (BODY[]", mailbox["raw"]), b")"]
-        def store(self, message_id, operation, flags):
-            assert message_id == b"7" and operation == "+FLAGS" and r"\Seen" in flags
-            mailbox["seen"] = True
-            return "OK", [b"stored"]
+        def uid(self, command, *args):
+            if command == "search":
+                assert args == (None, "UNSEEN")
+                return "OK", [b"7" if not mailbox["seen"] else b""]
+            if command == "fetch":
+                message_id, query = args
+                assert message_id == b"7" and "BODY.PEEK[]" in query
+                return "OK", [(b"7 (BODY[]", mailbox["raw"]), b")"]
+            if command == "store":
+                message_id, operation, flags = args
+                assert message_id == b"7" and operation == "+FLAGS" and r"\Seen" in flags
+                mailbox["seen"] = True
+                return "OK", [b"stored"]
+            raise AssertionError(f"Unexpected IMAP UID command: {command}")
         def logout(self): return "BYE", [b"logged out"]
 
     async def persist(*_args, **_kwargs):
@@ -418,6 +424,39 @@ def test_imap_poll_retries_unacknowledged_message_and_persists_worker_status(mon
                         setattr(row, key, value)
                 await session.commit()
         _run(restore())
+
+
+def test_imap_uid_search_and_fetch_failures_are_reported_without_acknowledgement(monkeypatch):
+    import app.services.imap_worker as worker
+
+    monkeypatch.setattr(settings, "imap_host", "imap.test.invalid")
+    monkeypatch.setattr(settings, "imap_username", "worker-test")
+    monkeypatch.setattr(settings, "imap_password", type(settings.imap_password)("test-only-password"))
+    monkeypatch.setattr(settings, "imap_allowed_senders", "verified-bank@example.com")
+    recorded = []
+
+    async def record_state(**changes):
+        recorded.append(changes)
+
+    monkeypatch.setattr(worker, "_record_worker_state", record_state)
+    for failed_command in ("search", "fetch"):
+        calls = []
+
+        class FailingImapService:
+            def login(self, *_): return "OK", [b"authenticated"]
+            def select(self, *_): return "OK", [b"1"]
+            def uid(self, command, *args):
+                calls.append(command)
+                if command == failed_command:
+                    return "NO", [b"synthetic failure"]
+                if command == "search": return "OK", [b"7"]
+                raise AssertionError(f"Unexpected IMAP UID command after {failed_command}: {command}")
+            def logout(self): return "BYE", [b"logged out"]
+
+        monkeypatch.setattr(worker.imaplib, "IMAP4_SSL", lambda *_args, **_kwargs: FailingImapService())
+        _run(worker.process_unseen())
+        assert recorded[-1]["last_error"] == "RuntimeError"
+        assert "store" not in calls
 
 
 def test_scheduler_configures_periodic_imap_polling(monkeypatch):

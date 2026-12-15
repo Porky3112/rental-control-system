@@ -54,6 +54,8 @@ Si Docker Engine no responde, distinguir estado de la interfaz Docker Desktop de
 
 ### Validación de remitente IMAP
 
+El ciclo identifica mensajes por UID IMAP, no por número de secuencia. Las búsquedas y lecturas fallidas registran el tipo de error del ciclo y no marcan el mensaje como leído; se vuelve a evaluar en el siguiente sondeo. El mensaje se confirma con UID solo después de persistir aviso/duplicado.
+
 - `IMAP_TRUSTED_AUTHSERV_ID` está vacío por defecto; con ese valor los mensajes se guardan para revisión y nunca se auto-confirman.
 - Para habilitar auto-confirmación, el proveedor del buzón que recibe avisos bancarios aún no está confirmado. El Gmail del cliente para recibir reportes es otro flujo y no debe usarse como authserv-id IMAP. El resultado debe incluir `dmarc=pass` y `header.from` exactamente alineado con el dominio de `From`, además de allowlist y coincidencia exacta de contrato, referencia e importe.
 - Si no se confirma el saneamiento de encabezados o el authserv-id observado, mantener el valor vacío y usar revisión administrativa.
