@@ -25,7 +25,7 @@ PostgreSQL ← esquema versionado por Alembic
 - `app/routers/property_admin.py`: gestión y ciclo de vida de usuarios, propietarios, inquilinos y propiedades.
 - `app/routers/contracts.py` y `contract_reconstruction.py`: contratos, historial, terminación y documentos.
 - `app/routers/obligations.py`: generación y consulta de obligaciones mensuales.
-- `app/routers/payments.py` y `app/services/payments.py`: compatibilidad de registro y recibos; las respuestas no exponen el cuerpo bruto de avisos.
+- `app/routers/payments.py` y `app/services/payments.py`: compatibilidad de registro, historial acotado por rol y recibos; admin/superadmin consultan globalmente, propietario por inmuebles propios e inquilino por sus contratos, incluidos los terminados. Las respuestas no exponen el cuerpo bruto de avisos.
 - Descarga web del recibo: los enlaces no navegan directamente a la ruta JWT; el frontend hace `fetch` con Bearer, valida `application/pdf` y descarga un `Blob` local. El endpoint mantiene autorización por contrato: admin global, propietario asociado o inquilino titular.
 - `app/routers/finance.py` y `app/services/finance.py`: saldos, mora diaria simple, declaraciones, asignación capital/mora y conciliación.
 - `app/services/imap_worker.py`: huella por mensaje; auto-confirmación exige remitente permitido, DMARC pass, `Authentication-Results` del authserv-id confiable configurado y dominio DMARC alineado, más contrato, referencia e importe exactos. Si no se configura el authserv-id, los avisos quedan pendientes. El cuerpo no se persiste.

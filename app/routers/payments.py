@@ -27,6 +27,6 @@ async def receipt(payment_id:int,db:AsyncSession=Depends(get_db),user:User=Depen
     if user.role==Role.OWNER and (prop is None or prop.owner_id!=user.id): raise HTTPException(403,"Sin acceso")
     return FileResponse(p.receipt_path,media_type="application/pdf",filename=f"recibo-{p.id}.pdf")
 @router.get("")
-async def list_payments(db:AsyncSession=Depends(get_db),user:User=Depends(require_roles(Role.SUPER_ADMIN,Role.ADMIN,Role.OWNER))):
+async def list_payments(db:AsyncSession=Depends(get_db),user:User=Depends(require_roles(Role.SUPER_ADMIN,Role.ADMIN,Role.OWNER,Role.TENANT))):
     rows=(await db.scalars(payment_visibility_statement(user))).all()
-    return [{"id":p.id,"contract_id":p.contract_id,"amount":str(p.amount),"paid_at":p.paid_at.isoformat(),"reference":p.reference,"source":p.source,"status":p.status.value} for p in rows]
+    return [{"id":p.id,"contract_id":p.contract_id,"amount":str(p.amount),"paid_at":p.paid_at.isoformat(),"reference":p.reference,"source":p.source,"status":p.status.value,"receipt":f"/api/payments/{p.id}/receipt" if p.receipt_path else None} for p in rows]

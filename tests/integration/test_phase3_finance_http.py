@@ -318,6 +318,17 @@ def test_confirmed_payment_receipt_is_downloadable_only_by_related_roles(monkeyp
         )
         assert confirmed.status_code == 200, confirmed.text
         payment_id = confirmed.json()["id"]
+        async def end_contract():
+            async with SessionLocal() as session:
+                contract = await session.get(Contract, contract_id)
+                contract.active = False
+                await session.commit()
+        _run(end_contract())
+        tenant_payments = client.get("/api/payments", headers=tenant)
+        assert tenant_payments.status_code == 200
+        assert [row["id"] for row in tenant_payments.json()] == [payment_id]
+        assert tenant_payments.json()[0]["receipt"] == f"/api/payments/{payment_id}/receipt"
+        assert client.get("/api/payments", headers=other).json() == []
         receipt_path = f"/api/payments/{payment_id}/receipt"
         for role_headers in (admin, owner, tenant):
             response = client.get(receipt_path, headers=role_headers)

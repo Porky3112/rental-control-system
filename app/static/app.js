@@ -269,24 +269,30 @@ async function loadTenantAccount() {
   const account = $('tenant-account');
   account.replaceChildren();
   try {
-    const [leases, channels, intents] = await Promise.all([request('/my-account'), request('/payment-channels'), request('/finance/payment-intents')]);
+    const [leases, channels, intents, payments] = await Promise.all([request('/my-account'), request('/payment-channels'), request('/finance/payment-intents'), request('/payments')]);
     if (!leases.length) account.append(element('p', 'empty-state', 'No tienes contratos activos asociados.'));
     leases.forEach(lease => {
       const card = element('article', 'contract-card');
       card.append(element('h3', '', lease.property), element('p', 'property-address', lease.address));
       card.append(element('p', 'property-owner', `Canon mensual: $ ${Number(lease.rent).toLocaleString('es-CO')} · Fecha límite: día ${lease.due_day}`));
       card.append(element('p', 'property-owner', `Contrato vigente hasta: ${lease.end_date}`));
-      const payments = element('div', 'user-list');
-      payments.append(element('h4', '', 'Pagos registrados'));
-      if (!lease.payments.length) payments.append(element('p', 'empty-state', 'Aún no hay pagos registrados.'));
-      lease.payments.forEach(payment => {
-        const row = element('p', 'property-owner', `$ ${Number(payment.amount).toLocaleString('es-CO')} · ${new Date(payment.paid_at).toLocaleString('es-CO')} · Ref. ${payment.reference}`);
+      account.append(card);
+    });
+    const paymentHistory = element('div', 'user-list');
+    paymentHistory.append(element('h3', '', 'Historial de pagos y comprobantes'));
+    if (!payments.length) paymentHistory.append(element('p', 'empty-state', 'Aún no tienes pagos registrados.'));
+    payments.forEach(payment => {
+      const row = element('p', 'property-owner', `Contrato #${payment.contract_id} · $ ${Number(payment.amount).toLocaleString('es-CO')} · ${new Date(payment.paid_at).toLocaleString('es-CO')} · Ref. ${payment.reference}`);
+      if (payment.receipt) {
         const receipt = element('a', 'button secondary', 'Descargar recibo PDF');
         attachReceiptDownload(receipt, payment.receipt, payment.id);
-        row.append(' ', receipt); payments.append(row);
-      });
-      card.append(payments); account.append(card);
+        row.append(' ', receipt);
+      } else {
+        row.append(' ', element('span', 'empty-state', 'Comprobante no disponible'));
+      }
+      paymentHistory.append(row);
     });
+    account.append(paymentHistory);
     const channelList = $('tenant-channels'); channelList.replaceChildren();
     const declarations = element('div', 'user-list');
     declarations.append(element('h4', '', 'Referencias de pago'));

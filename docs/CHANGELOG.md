@@ -1,11 +1,18 @@
 # Historial de cambios y validación
 
+## 2026-12-14 — Fase 4, historial de pagos para inquilinos
+
+- `GET /api/payments` ahora admite al rol inquilino y filtra por contratos cuyo `tenant_id` coincide con la sesión. Incluye URL de recibo solo cuando el archivo está registrado. Admin/superadmin y propietario conservan su alcance.
+- “Mi alquiler” consulta este historial además de los contratos activos; el usuario puede acceder a pagos y recibos de contratos terminados. Sin migración.
+- Runner protegido: **3 passed, 118 deselected en 3.43 s**, revisión `e3f4a5b6c702`, DB aislada. Prueba HTTP confirmó historial con contrato terminado, recibo PDF y aislamiento entre inquilinos; prueba de consulta SQL y UI también pasaron. No se enviaron correos externos.
+- Archivos: `app/services/payment_access.py`, `app/routers/payments.py`, `app/static/app.js`, pruebas de autorización/HTTP/frontend y documentación. Commit/push se registrarán al cerrar.
+
 ## 2026-12-14 — Fase 4, descarga autenticada de comprobantes
 
 - Los enlaces de comprobante del panel admin, propietario e inquilino descargan el PDF mediante `fetch` con el token Bearer de la sesión y generan una descarga local; muestran el error en la interfaz y liberan la URL temporal. Se elimina la navegación directa que omitía el encabezado JWT.
 - Prueba HTTP genera un PDF real en `tmp_path`, confirma el pago y verifica PDF válido para admin, propietario relacionado e inquilino titular; otro inquilino recibe 403 y una petición anónima 401. Selector frontend verifica el envío del token.
 - Runner protegido: **3 passed, 118 deselected en 6.22 s**, revisión `e3f4a5b6c702`, solo DB aislada; sin migración ni correo externo. `compileall`, `node --check` y `git diff --check` se verifican antes de publicar.
-- Archivos: `app/static/app.js`, pruebas HTTP/frontend y docs de arquitectura, contexto, hoja de ruta y changelog. Sin cambio de esquema. Commit/push de este bloque se anotarán al cierre.
+- Archivos: `app/static/app.js`, pruebas HTTP/frontend y docs de arquitectura, contexto, hoja de ruta y changelog. Sin cambio de esquema. Publicado en `fc53a97`.
 
 ## 2026-12-14 — Fase 4, historial de entregas de comprobantes
 

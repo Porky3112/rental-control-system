@@ -25,6 +25,8 @@ def test_finance_panels_and_contract_rules_are_present_in_served_frontend():
 
     assert "request('/finance/obligations')" in app_js
     assert "request('/finance/payment-intents'" in app_js
+    assert "request('/payments')" in app_js
+    assert "Historial de pagos y comprobantes" in app_js
     assert "request(`/finance/bank-notices?status=${encodeURIComponent(noticeStatus)}`)" in app_js
     assert "request('/finance/processing-status')" in app_js
     assert "pausado en modo de pruebas" in app_js
