@@ -1,5 +1,15 @@
 # Historial de cambios y validación
 
+## 2026-12-14 — Fase 4, durabilidad del worker y recuperación de correos
+
+- **Estado durable IMAP:** migración `e3f4a5b6c702` y modelo `ImapWorkerStatus` guardan ciclo, último éxito, tipo de error y cantidad procesada en PostgreSQL. El endpoint admin lee el registro persistente.
+- **Reintento de comprobantes:** endpoints admin listan metadatos de entregas fallidas sin cuerpo ni ruta local y permiten reencolarlas; la acción queda en auditoría. La interfaz muestra destinatario, asunto, intentos y tipo de error con botón de reintento.
+- **Pruebas dirigidas:** con el runner protegido, **6 passed, 114 deselected en 4.68 s**, revisión `e3f4a5b6c702`. Buzón IMAP sintético fuerza un error, verifica que no se marque leído, reintenta correctamente, conserva el estado entre sesiones DB y no duplica en el siguiente sondeo. El test APScheduler valida polling periódico. Integración HTTP verifica RBAC, sanitización, conciliación y reencolado durable; frontend cubre las rutas nuevas. También pasaron compileall, node check y diff-check.
+- **Visual:** Edge abrió `http://127.0.0.1:18019` y muestra el login. No se automatizó la entrada de credenciales; falta sesión admin para revisar el panel financiero.
+- **Indicador IMAP:** el administrador aprobó la revisión del panel e informó que “aún no ejecutado” aparecía mientras IMAP figuraba activo. Causa: el entorno aislado activa `PATCH009_TEST_MODE`, que evita programar los workers; el API reportaba configuración como actividad. Ahora informa estado de configuración y job programado por separado y muestra la pausa de pruebas.
+- **Verificación:** runner protegido **4 passed, 116 deselected en 3.96 s**, revisión `e3f4a5b6c702`; API confirma polling inactivo y `paused_test_mode`; se ejecutaron pruebas de scheduler, worker y panel. También pasaron compileall, node check y diff-check. La primera corrida falló por una aserción en inglés; corregida al texto español y repetida correctamente.
+- Sin correo externo, pagos reales, commit, push ni despliegue todavía.
+
 Este documento registra resultados observados; no sustituye `git log`, `git status` ni los informes técnicos. No registra secretos.
 
 ## 2026-12-13 — Continuidad de Fases 1 y 2; aceptación de PATCH 009/010
@@ -168,3 +178,11 @@ Para cada cierre, registrar fecha, fase/parche, alcance terminado, pruebas y res
 - Se excluyen `.env`, respaldos, volcados y datos de bases, archivos de almacenamiento, entornos virtuales y ZIP históricos de reportes.
 - Evidencia previa de Fase 3: suite protegida 118/118 en 22.28 s, solo `127.0.0.1:55432/alquileres_test`, sin migración en esa corrida. No se repitieron pruebas durante la operación Git.
 - No hubo cambios de base de datos ni despliegue en este bloque. La rama destino es `feature/fase2-propiedades`; antes de registrar el commit, la referencia remota estaba sincronizada con la local.
+# 2026-12-14 — Fase 4, recepción fiable y visibilidad administrativa
+
+- **Implementado:** el worker IMAP ahora obtiene mensajes sin marcarlos como leídos, procesa avisos de forma individual y confirma el mensaje únicamente después de persistir el resultado. Duplicados se reconocen por fingerprint; fallos se registran por tipo y quedan disponibles para reintento.
+- **Interfaz/API:** nuevo `GET /api/finance/processing-status` (solo admin/superadmin) informa configuración activa, último ciclo/error y conteos persistentes de avisos y outbox. El panel “Revisión de pagos” presenta ese resumen junto a la revisión, los pagos y los recibos PDF ya existentes.
+- **Persistencia/migración:** el primer subbloque reutiliza avisos, conciliación, recibos y outbox Fase 3; el subbloque de durabilidad añade `e3f4a5b6c702` para estado del worker.
+- **Pruebas:** `scripts/run_patch009_integration.ps1` verificó contenedor, volumen y base aislada, leyó revisión `f6a2b8d4c901` y ejecutó **119 passed en 21.30 s**. Incluye nuevo caso que comprueba acuse posterior a persistencia y autorización del resumen HTTP. No hubo migración, conexión IMAP/SMTP ni envío externo. `compileall`, `node --check` y `git diff --check` pasan.
+- **Archivos:** `app/services/imap_worker.py`, `app/routers/finance.py`, `app/static/app.js`, `app/static/index.html`, `tests/integration/test_phase3_finance_http.py`, `tests/test_phase3_finance_frontend.py` y documentación de contexto/arquitectura/operación/hoja de ruta.
+- **Pendiente al comienzo del subbloque siguiente:** revisar panel autenticado en navegador. Polling y reintentos se validaron con servicio IMAP sintético local; sin conexión a buzones reales. Estado operativo persistente en PostgreSQL. Sin despliegue.

@@ -334,12 +334,22 @@ async function refreshFinanceReview() {
   const message = $('finance-review-message');
   list.replaceChildren(); message.textContent = 'Cargando revisiones pendientes...';
   try {
-    const [intents, notices, payments, recorded] = await Promise.all([
+    const [intents, notices, payments, recorded, processing, failedEmails] = await Promise.all([
       request('/finance/payment-intents?status=pending'),
       request('/finance/bank-notices?status=pending'),
       request('/finance/unallocated-payments'),
-      request('/payments')
+      request('/payments'),
+      request('/finance/processing-status'),
+      request('/finance/email-deliveries?status=failed')
     ]);
+    const noticeCounts = processing.notices || {};
+    const emailCounts = processing.emails || {};
+    const statusView = $('finance-processing-status');
+    statusView.replaceChildren(
+      element('h3', '', 'Procesamiento automático'),
+      element('p', '', `IMAP: ${processing.imap_status === 'active' ? `activo · consulta cada ${processing.imap_poll_seconds}s` : processing.imap_status === 'paused_test_mode' ? 'configurado · pausado en modo de pruebas' : processing.imap_status === 'not_scheduled' ? 'configurado · polling no programado' : 'sin configurar'} · último ciclo: ${processing.last_run_at ? new Date(processing.last_run_at).toLocaleString('es-CO') : 'aún no ejecutado'} · avisos persistidos en revisión: ${noticeCounts.pending || 0} · conciliados: ${noticeCounts.matched || 0} · rechazados: ${noticeCounts.rejected || 0}`),
+      element('p', '', `Correo de comprobantes: en cola ${emailCounts.pending || 0} · con error ${emailCounts.failed || 0} · enviados ${emailCounts.sent || 0}${processing.last_error ? ` · último error IMAP: ${processing.last_error}` : ''}`)
+    );
     message.textContent = `${intents.length} declaraciones · ${notices.length} avisos · ${payments.length} pagos históricos por asignar · ${recorded.length} pagos registrados.`;
     list.append(element('h3', '', 'Declaraciones pendientes'));
     if (!intents.length) list.append(element('p', 'empty-state', 'No hay declaraciones pendientes.'));
@@ -366,6 +376,19 @@ async function refreshFinanceReview() {
       financeObligations.filter(row=>row.contract_id===payment.contract_id&&Number(row.total_outstanding)>0).forEach(row=>{const label=element('label','','Obligación '+row.id+' · saldo $ '+Number(row.total_outstanding).toLocaleString('es-CO'));const amount=document.createElement('input');amount.type='number';amount.min='0';amount.max=row.total_outstanding;amount.step='0.01';amount.value='0';amount.dataset.obligationId=row.id;label.append(amount);card.append(label);});
       const submit=element('button','','Guardar asignación');submit.type='submit';card.append(submit);
       card.addEventListener('submit',async event=>{event.preventDefault();const allocations=[...card.querySelectorAll('[data-obligation-id]')].filter(input=>Number(input.value)>0).map(input=>({obligation_id:Number(input.dataset.obligationId),amount:Number(input.value)}));try{await request(`/finance/unallocated-payments/${payment.id}/allocate`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({allocations})});await refreshFinanceReview();await refreshObligations();}catch(error){message.textContent=error.message;}});list.append(card);
+    });
+    list.append(element('h3', '', 'Correos de comprobante fallidos'));
+    if (!failedEmails.length) list.append(element('p', 'empty-state', 'No hay correos fallidos pendientes de reintento.'));
+    failedEmails.forEach(delivery => {
+      const card = element('article', 'user-card');
+      card.append(element('h4', '', delivery.subject), element('p', '', `${delivery.recipient} · intentos: ${delivery.attempts} · error: ${delivery.last_error || 'sin detalle'}`));
+      const retry = element('button', 'secondary', 'Reintentar envío'); retry.type = 'button';
+      retry.addEventListener('click', async () => {
+        retry.disabled = true;
+        try { await request(`/finance/email-deliveries/${delivery.id}/retry`, {method:'POST'}); await refreshFinanceReview(); }
+        catch (error) { retry.disabled = false; message.textContent = error.message; }
+      });
+      card.append(retry); list.append(card);
     });
     list.append(element('h3','','Pagos registrados'));
     if(!recorded.length)list.append(element('p','empty-state','Aún no hay pagos registrados.'));

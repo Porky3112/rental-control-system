@@ -16,7 +16,7 @@ from app.core.database import SessionLocal
 from app.core.security import hash_password
 from app.main import app
 from app.models.entities import (
-    AuditEvent, BankPaymentNotice, Contract, MonthlyObligation, OutboundEmail, Payment,
+    AuditEvent, BankPaymentNotice, Contract, ImapWorkerStatus, MonthlyObligation, OutboundEmail, Payment,
     PaymentAllocation, PaymentIntent, PaymentIntentAllocation, Property, Role, User,
 )
 from app.services.finance import process_bank_payment_notice, today_in_bogota
@@ -162,6 +162,25 @@ def test_payment_declaration_exact_confirmation_and_pending_bank_notice(monkeypa
         admin = _login(client, admin_email)
         tenant = _login(client, tenant_email)
         other = _login(client, other_email)
+        failed_email_id = _run(_seed_failed_receipt_email(prefix))
+        processing = client.get("/api/finance/processing-status", headers=admin)
+        assert processing.status_code == 200
+        assert {"imap_enabled", "imap_configured", "imap_polling", "imap_status", "last_run_at", "notices", "emails"} <= processing.json().keys()
+        assert processing.json()["imap_polling"] is False
+        assert processing.json()["imap_status"] == "paused_test_mode"
+        assert client.get("/api/finance/processing-status", headers=tenant).status_code == 403
+        failures = client.get("/api/finance/email-deliveries?status=failed", headers=admin)
+        assert failures.status_code == 200
+        failed_email = next(row for row in failures.json() if row["id"] == failed_email_id)
+        assert {"body", "attachment_path"}.isdisjoint(failed_email)
+        assert client.get("/api/finance/email-deliveries?status=failed", headers=tenant).status_code == 403
+        retried = client.post(f"/api/finance/email-deliveries/{failed_email_id}/retry", headers=admin)
+        assert retried.status_code == 200 and retried.json()["status"] == "pending"
+        async def stored_retry():
+            async with SessionLocal() as session:
+                return await session.get(OutboundEmail, failed_email_id)
+        retry_row = _run(stored_retry())
+        assert retry_row.attempts == 0 and retry_row.last_error is None
         obligations = client.get("/api/finance/obligations", headers=tenant)
         assert obligations.status_code == 200
         item = next(row for row in obligations.json() if row["id"] == obligation_id)
@@ -253,6 +272,132 @@ def test_payment_declaration_exact_confirmation_and_pending_bank_notice(monkeypa
         assert "raw_notification" not in str(client.get("/api/payments", headers=admin).json())
     finally:
         _run(_cleanup(contract_id, obligation_ids, user_ids, property_id, [fingerprint, matched_fingerprint, missing_reference_fingerprint, unauthenticated_fingerprint], prefix))
+
+
+def test_imap_poll_retries_unacknowledged_message_and_persists_worker_status(monkeypatch):
+    import app.services.imap_worker as worker
+    from email.message import EmailMessage
+
+    message = EmailMessage()
+    message["From"] = "verified-bank@example.com"
+    message.set_content("CONTRATO:77 IMPORTE:20.00 REF:CA-77 FECHA:2026-12-14T10:00:00-05:00")
+    raw = message.as_bytes()
+    mailbox = {"raw": raw, "seen": False}
+    calls = []
+
+    class TestImapService:
+        def login(self, *_): return "OK", [b"authenticated"]
+        def select(self, *_): return "OK", [b"1"]
+        def search(self, *_): return "OK", [b"7" if not mailbox["seen"] else b""]
+        def fetch(self, message_id, query):
+            assert message_id == b"7" and "BODY.PEEK[]" in query
+            return "OK", [(b"7 (BODY[]", mailbox["raw"]), b")"]
+        def store(self, message_id, operation, flags):
+            assert message_id == b"7" and operation == "+FLAGS" and r"\Seen" in flags
+            mailbox["seen"] = True
+            return "OK", [b"stored"]
+        def logout(self): return "BYE", [b"logged out"]
+
+    async def persist(*_args, **_kwargs):
+        calls.append("processing")
+        if len(calls) == 1:
+            raise RuntimeError("synthetic test failure")
+        assert (await snapshot())["last_error"] == "RuntimeError"
+        return {"status": "pending", "notice_id": 1}
+
+    async def snapshot():
+        async with SessionLocal() as session:
+            row = await session.get(ImapWorkerStatus, 1)
+            if row is None:
+                return None
+            return {name: getattr(row, name) for name in ("last_run_at", "last_success_at", "last_error", "processed_last_run")}
+
+    previous = _run(snapshot())
+
+    monkeypatch.setattr(settings, "imap_host", "imap.test.invalid")
+    monkeypatch.setattr(settings, "imap_username", "worker-test")
+    monkeypatch.setattr(settings, "imap_password", type(settings.imap_password)("test-only-password"))
+    monkeypatch.setattr(settings, "imap_trusted_authserv_id", "")
+    monkeypatch.setattr(settings, "imap_allowed_senders", "verified-bank@example.com")
+    monkeypatch.setattr(worker.imaplib, "IMAP4_SSL", lambda *_args, **_kwargs: TestImapService())
+    monkeypatch.setattr(worker, "process_bank_payment_notice", persist)
+    try:
+        _run(worker.process_unseen())
+        failed = _run(snapshot())
+        assert not mailbox["seen"]
+        assert failed["last_error"] == "RuntimeError"
+        _run(worker.process_unseen())
+        succeeded = _run(snapshot())
+        assert mailbox["seen"]
+        assert len(calls) == 2
+        assert succeeded["last_error"] is None
+        assert succeeded["last_success_at"] is not None
+        assert succeeded["processed_last_run"] == 1
+        _run(worker.process_unseen())
+        assert len(calls) == 2
+    finally:
+        async def restore():
+            async with SessionLocal() as session:
+                row = await session.get(ImapWorkerStatus, 1)
+                if previous is None:
+                    if row is not None:
+                        await session.delete(row)
+                else:
+                    if row is None:
+                        row = ImapWorkerStatus(id=1, processed_last_run=0)
+                        session.add(row)
+                    for key, value in previous.items():
+                        setattr(row, key, value)
+                await session.commit()
+        _run(restore())
+
+
+def test_scheduler_configures_periodic_imap_polling(monkeypatch):
+    import app.services.scheduler as scheduler_module
+
+    class FakeScheduler:
+        running = False
+        def __init__(self): self.jobs = []
+        def add_job(self, function, **options): self.jobs.append((function, options))
+        def get_jobs(self): return self.jobs
+        def start(self): self.running = True
+        def shutdown(self, wait=False): self.running = False
+
+    fake_scheduler = FakeScheduler()
+    monkeypatch.setattr(scheduler_module, "scheduler", fake_scheduler)
+    monkeypatch.delenv("PATCH009_TEST_MODE", raising=False)
+    monkeypatch.setattr(settings, "imap_host", "imap.test.invalid")
+    monkeypatch.setattr(settings, "imap_username", "worker-test")
+    monkeypatch.setattr(settings, "imap_password", type(settings.imap_password)("test-only-password"))
+    monkeypatch.setattr(settings, "imap_allowed_senders", "verified-bank@example.com")
+    monkeypatch.setattr(settings, "email_smtp_host", "")
+
+    scheduler_module.start_scheduler()
+    assert fake_scheduler.running
+    assert len(fake_scheduler.jobs) == 1
+    function, job = fake_scheduler.jobs[0]
+    assert function.__name__ == "process_unseen"
+    assert job["id"] == "imap-payments"
+    assert job["trigger"] == "interval"
+    assert job["seconds"] == settings.imap_poll_seconds
+    assert job["max_instances"] == 1 and job["coalesce"] is True
+
+
+async def _seed_failed_receipt_email(prefix):
+    async with SessionLocal() as session:
+        row = OutboundEmail(
+            recipient=f"{prefix}.failed@example.com",
+            subject="Recibo PDF de prueba",
+            body="contenido sensible de prueba",
+            attachment_path="local/private/receipt.pdf",
+            dedupe_key=f"{prefix}:failed-email",
+            status="failed",
+            attempts=5,
+            last_error="SMTPAuthenticationError",
+        )
+        session.add(row)
+        await session.commit()
+        return row.id
 
 
 async def _record_missing_reference(fingerprint, contract_id, amount, paid_at):

@@ -2,6 +2,7 @@
 
 from datetime import datetime, timezone
 from decimal import Decimal
+import os
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import func, select
@@ -22,6 +23,8 @@ from app.models.entities import (
     Property,
     Role,
     User,
+    OutboundEmail,
+    ImapWorkerStatus,
 )
 from app.schemas import (
     BankNoticeMatch,
@@ -41,6 +44,111 @@ from app.services.finance import (
 
 router = APIRouter(prefix="/api/finance", tags=["Finanzas"])
 admin = require_roles(Role.SUPER_ADMIN, Role.ADMIN)
+
+
+@router.get("/processing-status")
+async def processing_status(
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(admin),
+):
+    """Administrative health summary for bank intake and receipt delivery."""
+    from app.core.config import settings
+    from app.services.scheduler import scheduler
+    worker = await db.get(ImapWorkerStatus, 1)
+    imap_configured = bool(
+        settings.imap_host and settings.imap_username
+        and settings.imap_password.get_secret_value() and settings.allowed_senders
+    )
+    imap_polling = scheduler.running and any(
+        job.id == "imap-payments" for job in scheduler.get_jobs()
+    )
+    if imap_polling:
+        imap_status = "active"
+    elif os.environ.get("PATCH009_TEST_MODE") == "1":
+        imap_status = "paused_test_mode"
+    elif imap_configured:
+        imap_status = "not_scheduled"
+    else:
+        imap_status = "not_configured"
+    notice_rows = (await db.execute(
+        select(BankPaymentNotice.status, func.count(BankPaymentNotice.id))
+        .group_by(BankPaymentNotice.status)
+    )).all()
+    email_rows = (await db.execute(
+        select(OutboundEmail.status, func.count(OutboundEmail.id))
+        .group_by(OutboundEmail.status)
+    )).all()
+    return {
+        "imap_enabled": imap_polling,
+        "imap_configured": imap_configured,
+        "imap_polling": imap_polling,
+        "imap_status": imap_status,
+        "imap_poll_seconds": settings.imap_poll_seconds,
+        "last_run_at": worker.last_run_at.isoformat() if worker and worker.last_run_at else None,
+        "last_success_at": worker.last_success_at.isoformat() if worker and worker.last_success_at else None,
+        "last_error": worker.last_error if worker else None,
+        "processed_last_run": worker.processed_last_run if worker else 0,
+        "notices": dict(notice_rows),
+        "emails": dict(email_rows),
+    }
+
+
+@router.get("/email-deliveries")
+async def list_email_deliveries(
+    status: str = "failed",
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(admin),
+):
+    """List sanitized delivery state for administrators to investigate failures."""
+    if status not in {"pending", "sending", "sent", "failed"}:
+        raise HTTPException(422, "Estado de correo no válido")
+    rows = (await db.scalars(
+        select(OutboundEmail)
+        .where(OutboundEmail.status == status)
+        .order_by(OutboundEmail.created_at.desc(), OutboundEmail.id.desc())
+        .limit(200)
+    )).all()
+    return [
+        {
+            "id": row.id,
+            "recipient": row.recipient,
+            "subject": row.subject,
+            "status": row.status,
+            "attempts": row.attempts,
+            "last_error": row.last_error,
+            "created_at": row.created_at.isoformat(),
+            "sent_at": row.sent_at.isoformat() if row.sent_at else None,
+        }
+        for row in rows
+    ]
+
+
+@router.post("/email-deliveries/{email_id}/retry")
+async def retry_email_delivery(
+    email_id: int,
+    db: AsyncSession = Depends(get_db),
+    actor: User = Depends(admin),
+):
+    row = await db.scalar(
+        select(OutboundEmail).where(OutboundEmail.id == email_id).with_for_update()
+    )
+    if row is None:
+        raise HTTPException(404, "Envío de correo no encontrado")
+    if row.status != "failed":
+        raise HTTPException(409, "Solo se puede reintentar un correo fallido")
+    row.status = "pending"
+    row.attempts = 0
+    row.last_error = None
+    row.locked_at = None
+    db.add(AuditEvent(
+        actor_id=actor.id,
+        entity_type="outbound_email",
+        entity_id=str(row.id),
+        action="outbound_email.retry_requested",
+        details={"recipient": row.recipient, "subject": row.subject},
+    ))
+    await db.commit()
+    return {"id": row.id, "status": row.status}
 
 
 async def _legacy_unallocated_count(db: AsyncSession, contract_id: int) -> int:

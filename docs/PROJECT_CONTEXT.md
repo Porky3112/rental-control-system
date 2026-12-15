@@ -1,5 +1,16 @@
 # Contexto del proyecto
 
+## Fase 4 — seguimiento (14-12-2026)
+
+- Se cerró el primer bloque de integración: worker IMAP con lectura `BODY.PEEK[]`, acuse posterior a persistencia, reintento implícito por mensaje no confirmado, fingerprint idempotente y captura de errores sin guardar contenido bancario. Conciliación, revisión admin, recibo PDF y cola se reutilizan de Fase 3.
+- API admin `/api/finance/processing-status` y panel muestran estado durable, avisos y estados de outbox. Migración `e3f4a5b6c702` crea `imap_worker_status`; no guarda payload ni credenciales.
+- El admin puede consultar entregas fallidas con metadatos sanitizados y reintentarlas; la acción se audita y vuelve a la cola existente.
+- Diagnóstico del indicador: la instancia de revisión usa `PATCH009_TEST_MODE=1`, que evita programar IMAP/SMTP. El panel confundía configuración presente con polling activo; ahora consulta el job `imap-payments` y etiqueta la pausa deliberada, explicando por qué no existe `last_run_at`.
+- Verificación del diagnóstico: **4 passed, 116 deselected en 3.96 s** tras aplicar `e3f4a5b6c702`; compileall, node check y diff-check aprobados.
+- Runner protegido después de `e3f4a5b6c702`: **6 passed, 114 deselected en 4.68 s**; cubrió test de worker IMAP con fallo/reintento y persistencia, configuración APScheduler periódica, flujo de pagos con lectura/conciliación y reintento HTTP, y selectores estáticos frontend. También pasaron compileall, node check y diff-check.
+- La inspección visual del panel financiero fue aprobada por el usuario. IMAP sintético no contacta servicios externos. Configurar host/allowlist/autenticación por instalación antes de auto-confirmar.
+- Git: rama esperada `feature/fase2-propiedades`, HEAD base `b2bf6c8`; cambios Fase 4 locales sin commit. Conservar informes y respaldos preexistentes ajenos.
+
 ## Propósito
 
 Control de Alquileres es una aplicación web para administrar usuarios y roles, propiedades, contratos, cargos, obligaciones mensuales, pagos y documentos asociados a alquileres.

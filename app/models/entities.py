@@ -193,3 +193,14 @@ class OutboundEmail(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
     sent_at: Mapped[datetime|None] = mapped_column(DateTime(timezone=True), nullable=True)
     locked_at: Mapped[datetime|None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class ImapWorkerStatus(Base):
+    """Singleton durable status row for the bank notice intake worker."""
+    __tablename__ = "imap_worker_status"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    last_run_at: Mapped[datetime|None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_success_at: Mapped[datetime|None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_error: Mapped[str|None] = mapped_column(String(120), nullable=True)
+    processed_last_run: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)

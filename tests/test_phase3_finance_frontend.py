@@ -15,6 +15,7 @@ def test_finance_panels_and_contract_rules_are_present_in_served_frontend():
         "obligation-module",
         "finance-review-module",
         "finance-review-list",
+        "finance-processing-status",
         "contract-late-daily-rate",
         "contract-allocation-order",
     ):
@@ -23,6 +24,10 @@ def test_finance_panels_and_contract_rules_are_present_in_served_frontend():
     assert "request('/finance/obligations')" in app_js
     assert "request('/finance/payment-intents'" in app_js
     assert "request('/finance/bank-notices?status=pending')" in app_js
+    assert "request('/finance/processing-status')" in app_js
+    assert "pausado en modo de pruebas" in app_js
+    assert "request('/finance/email-deliveries?status=failed')" in app_js
+    assert "email-deliveries/${delivery.id}/retry" in app_js
     assert "request('/finance/unallocated-payments')" in app_js
     assert "late_fee_daily_rate" in contracts_js
     assert "payment_allocation_order" in contracts_js

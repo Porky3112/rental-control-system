@@ -7,7 +7,19 @@
 | 1 | Base de aplicación, autenticación, roles y seguridad | Implementada en el código y aceptada como base | Mantener regresión de autenticación, autorización y acceso a recursos |
 | 2 | Usuarios, propiedades, contratos, documentos y cargos | Implementada y validada en backend, frontend e integración aislada | Obligaciones se generan por acción admin; automatización mensual no documentada |
 | 3 | Finanzas | Funcionalidad financiera y correo saliente por destinatario implementados; suite HTTP/PostgreSQL aprobada; Fase 3 sigue abierta | Configurar SMTP de plataforma, verificar entrega externa, revisión bancaria y separar el parche |
-| 4+ | Por precisar | Sin plan de alcance confirmado en los documentos disponibles | Transcribir alcance aprobado del contexto maestro cuando corresponda |
+| 4 | Recepción bancaria, conciliación y comprobantes | Worker IMAP, estado durable y revisión/reintento admin integrados; bloque actual probado en DB aislada | Cerrar revisión visual admin; continuar resiliencia/outbox y documentación operativa por despliegue |
+| 5+ | Por precisar | Sin plan de alcance confirmado | Definir alcance al cerrar Fase 4 |
+
+## Fase 4 — Recepción automatizada de pagos (bloques actuales)
+
+1. Se completó la lectura periódica IMAP existente: mensajes `UNSEEN` se obtienen con `BODY.PEEK[]`; cada notificación se procesa con la ruta Fase 3 y solo se marca leída tras persistir aviso/resultado. El fingerprint y la restricción única conservan idempotencia.
+2. La autenticación DMARC, allowlist, contrato, referencia, importe y declaración pendientes continúan como requisitos de auto-confirmación. Los casos no confiables o inciertos se guardan pendientes; revisión manual conserva sus controles exactos.
+3. Confirmar genera el PDF existente y encola el comprobante con deduplicación al inquilino y propietario, más el aviso administrativo. El panel web admin incluye resumen IMAP/outbox, revisión/rechazo, pagos registrados y descarga de PDF.
+4. La tabla singleton `imap_worker_status`, migración `e3f4a5b6c702`, persiste último inicio/éxito/error y cantidad procesada para conservar diagnóstico entre reinicios.
+5. El admin consulta el detalle sanitizado de correos fallidos y puede volver a encolarlos con auditoría desde la interfaz; la cola existente entrega en su próximo ciclo.
+6. Runner protegido: 6 passed, 114 deselected en 4.68 s, revisión `e3f4a5b6c702`. Buzón sintético cubre fallo sin acuse, reintento, estado persistente y dedupe; APScheduler cubre el intervalo periódico; HTTP cubre RBAC, privacidad, conciliación y reintento del outbox; verificaciones de frontend incluidas.
+7. Diagnóstico de estado: la instancia de pruebas pausa el scheduler intencionalmente. El panel ya diferencia IMAP configurado de polling activo y comunica la pausa en modo pruebas.
+8. La inspección visual del panel financiero fue aprobada por el usuario. No se contactaron buzones bancarios ni SMTP externo; la configuración real se valida por instalación antes de operar auto-confirmación.
 
 ## Fase 3 — Finanzas (bloque actual)
 

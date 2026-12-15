@@ -1,5 +1,14 @@
 # Operación local, pruebas y datos
 
+## Worker de pagos IMAP (Fase 4)
+
+- En producción, el scheduler activa el ciclo según `IMAP_POLL_SECONDS` únicamente cuando host, usuario, secreto y allowlist están configurados. `IMAP_TRUSTED_AUTHSERV_ID` sigue siendo obligatorio para auto-confirmar: sin DMARC confiable, el aviso se persiste para revisión.
+- El worker lee con `BODY.PEEK[]` y confirma con `\Seen` solo después de la persistencia. Si falla la conexión o el procesamiento, registra el tipo de error sin cuerpo/credenciales en `imap_worker_status` y deja el mensaje sin acuse para el siguiente ciclo. La clave fingerprint evita aplicar el mismo pago dos veces.
+- El estado del panel deriva “activo” de la presencia del job `imap-payments` en el scheduler en ejecución. En pruebas, `PATCH009_TEST_MODE=1` pausa los workers aunque IMAP esté configurado; por eso `last_run_at` puede seguir vacío y el panel lo identifica como pausa deliberada.
+- El panel administrativo “Revisión de pagos” muestra el ciclo más reciente, avisos persistidos por estado y correos pendientes, fallidos y enviados. `imap_worker_status` conserva último ciclo/error tras reinicios; solo guarda el tipo de excepción para no filtrar contenido del mensaje ni datos de transporte.
+- Los administradores pueden consultar destinatario/asunto/intentos/error de los fallos y solicitar un reintento. La acción reinicia el contador de intentos, limpia el error anterior, devuelve el correo a `pending` y genera evento de auditoría; el envío ocurre en el próximo ciclo SMTP configurado.
+- Nunca probar conectividad IMAP/SMTP real en suites. El runner protegido valida primero contenedor, puerto, base y volumen y activa `PATCH009_TEST_MODE`; no ejecutar pytest directamente ni usar la configuración normal para pruebas.
+
 ## Principios obligatorios
 
 - No usar la base original/local `alquileres` en puerto 5432 para pruebas. No ejecutar allí migraciones.

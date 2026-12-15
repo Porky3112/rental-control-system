@@ -65,3 +65,13 @@ El SMTP saliente es una integración global de plataforma; cada cuenta registra 
 ### Buzón central de plataforma
 
 El buzón del administrador es el punto único de la plataforma: SMTP lo usa como remitente de reportes; IMAP lee avisos bancarios recibidos en esa misma cuenta. Los destinos por usuario permanecen separados y solo son receptores verificados. La configuración usa variables SMTP e IMAP distintas, ya que son conexiones diferentes aunque compartan la dirección de correo.
+# Recepción de pagos bancarios — Fase 4 (14-12-2026)
+
+- El worker IMAP consulta mensajes `UNSEEN` con `BODY.PEEK[]`, conserva el fingerprint SHA-256 como clave idempotente y procesa cada aviso a través de la conciliación Fase 3.
+- El mensaje solo se marca `\Seen` después de que el aviso o su duplicado quedó confirmado en la base. Errores de lectura, persistencia o acuse quedan registrados en `imap_worker_status` y el mensaje permanece elegible para reintento cuando no se confirmó el procesamiento.
+- `GET /api/finance/processing-status` expone a administradores conteos de avisos y cola de correo, configuración activa y estado del último ciclo; no devuelve contenido de mensajes ni datos sensibles de configuración.
+- Distingue credenciales IMAP configuradas (`imap_configured`) de polling realmente programado (`imap_polling`). En `PATCH009_TEST_MODE`, el panel reporta “pausado en modo de pruebas”; no presenta la mera presencia de configuración como worker activo.
+- `imap_worker_status` es una fila singleton administrada por Alembic; el worker persiste inicio, éxito, cantidad procesada y último tipo de error. El detalle no contiene cuerpo del correo, credenciales ni texto arbitrario de excepciones.
+- `GET /api/finance/email-deliveries?status=failed` lista metadatos sanitizados y `POST /api/finance/email-deliveries/{id}/retry` permite al admin reencolar manualmente un envío fallido con auditoría.
+- El panel admin integra ese resumen con la revisión de avisos, pagos y enlaces a recibos PDF. La creación del recibo y el encolado deduplicado a inquilino, propietario y administradores siguen en los servicios transaccionales existentes.
+- La migración `e3f4a5b6c702` crea el estado durable del worker. La ejecución de pruebas se aísla con `PATCH009_TEST_MODE=1`, que impide iniciar workers IMAP/SMTP.
