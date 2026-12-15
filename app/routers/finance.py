@@ -370,6 +370,8 @@ async def list_bank_notices(
     return [
         {
             "id": row.id,
+            "intent_id": row.intent_id,
+            "payment_id": row.payment_id,
             "sender": row.sender,
             "subject": row.subject,
             "contract_id": row.contract_id,

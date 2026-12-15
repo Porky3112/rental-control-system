@@ -10,6 +10,13 @@
 - **Verificación:** runner protegido **4 passed, 116 deselected en 3.96 s**, revisión `e3f4a5b6c702`; API confirma polling inactivo y `paused_test_mode`; se ejecutaron pruebas de scheduler, worker y panel. También pasaron compileall, node check y diff-check. La primera corrida falló por una aserción en inglés; corregida al texto español y repetida correctamente.
 - Sin correo externo, pagos reales, commit, push ni despliegue todavía.
 
+## 2026-12-14 — Fase 4, historial de avisos en el panel
+
+- La vista administrativa ahora filtra avisos por revisar, conciliados y rechazados mediante el endpoint existente. Los avisos conciliados incluyen el vínculo al pago para abrir el recibo PDF; el cuerpo de correo sigue excluido.
+- Prueba HTTP cubre datos relacionados e historial de conciliado/rechazado; el control de acceso admin se conserva. Test estático verifica selector y consulta frontend.
+- Runner protegido: **2 passed, 118 deselected en 3.82 s**, revisión `e3f4a5b6c702`; compileall, node check y diff-check aprobados. Primera corrida encontró una aserción estática que esperaba el endpoint fijo; se actualizó para el filtro dinámico y la repetición pasó.
+- Archivos: router financiero, UI HTML/JS, pruebas HTTP/frontend y documentación. Sin migración. Commit/push pendientes al cierre.
+
 Este documento registra resultados observados; no sustituye `git log`, `git status` ni los informes técnicos. No registra secretos.
 
 ## 2026-12-13 — Continuidad de Fases 1 y 2; aceptación de PATCH 009/010

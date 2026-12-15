@@ -9,6 +9,7 @@
 - Verificación del diagnóstico: **4 passed, 116 deselected en 3.96 s** tras aplicar `e3f4a5b6c702`; compileall, node check y diff-check aprobados.
 - Runner protegido después de `e3f4a5b6c702`: **6 passed, 114 deselected en 4.68 s**; cubrió test de worker IMAP con fallo/reintento y persistencia, configuración APScheduler periódica, flujo de pagos con lectura/conciliación y reintento HTTP, y selectores estáticos frontend. También pasaron compileall, node check y diff-check.
 - La inspección visual del panel financiero fue aprobada por el usuario. IMAP sintético no contacta servicios externos. Configurar host/allowlist/autenticación por instalación antes de auto-confirmar.
+- Bloque de historial: filtro de avisos por estado y enlace al recibo para conciliaciones, validado por 2 passed/118 deselected en 3.82 s en la base de pruebas aislada. Sin migración; commit/push se registran al cierre.
 - Git: rama esperada `feature/fase2-propiedades`, HEAD base `b2bf6c8`; cambios Fase 4 locales sin commit. Conservar informes y respaldos preexistentes ajenos.
 
 ## Propósito

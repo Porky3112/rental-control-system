@@ -76,6 +76,13 @@
 
       <section id="finance-review-module" class="panel" hidden>
         <div class="section-head"><h2>Revisión de pagos</h2><button id="finance-review-refresh" class="secondary" type="button">Actualizar</button></div>
+        <label>Estado de avisos bancarios
+          <select id="bank-notice-filter" aria-label="Estado de avisos bancarios">
+            <option value="pending">Pendientes</option>
+            <option value="matched">Conciliados</option>
+            <option value="rejected">Rechazados</option>
+          </select>
+        </label>
         <p id="finance-review-message" class="message" role="status"></p>
         <div id="finance-processing-status" class="user-card" role="status"></div>
         <div id="finance-review-list" class="contract-list"></div>

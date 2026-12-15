@@ -20,6 +20,7 @@
 6. Runner protegido: 6 passed, 114 deselected en 4.68 s, revisión `e3f4a5b6c702`. Buzón sintético cubre fallo sin acuse, reintento, estado persistente y dedupe; APScheduler cubre el intervalo periódico; HTTP cubre RBAC, privacidad, conciliación y reintento del outbox; verificaciones de frontend incluidas.
 7. Diagnóstico de estado: la instancia de pruebas pausa el scheduler intencionalmente. El panel ya diferencia IMAP configurado de polling activo y comunica la pausa en modo pruebas.
 8. La inspección visual del panel financiero fue aprobada por el usuario. No se contactaron buzones bancarios ni SMTP externo; la configuración real se valida por instalación antes de operar auto-confirmación.
+9. Historial administrativo por estado: filtra avisos pendientes, conciliados y rechazados; cada conciliado expone su comprobante PDF. Runner dirigido: 2 passed/118 deselected en 3.82 s, revisión `e3f4a5b6c702`; no requiere migración.
 
 ## Fase 3 — Finanzas (bloque actual)
 

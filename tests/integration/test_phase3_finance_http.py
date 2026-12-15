@@ -268,6 +268,19 @@ def test_payment_declaration_exact_confirmation_and_pending_bank_notice(monkeypa
         assert notice["status"] == "pending"
         assert notice["subject"] == ""
         assert "private bank body" not in str(notice)
+        matched_history = client.get("/api/finance/bank-notices?status=matched", headers=admin)
+        assert matched_history.status_code == 200
+        matched_row = next(row for row in matched_history.json() if row["id"] == _run(_notice_id(matched_fingerprint)))
+        assert matched_row["payment_id"] == payment_id
+        assert matched_row["intent_id"] == intent["id"]
+        rejected_response = client.post(
+            f"/api/finance/bank-notices/{notice['id']}/reject",
+            headers=admin,
+            json={"reason": "Aviso de prueba no autorizado"},
+        )
+        assert rejected_response.status_code == 200
+        rejected_history = client.get("/api/finance/bank-notices?status=rejected", headers=admin)
+        assert any(row["id"] == notice["id"] for row in rejected_history.json())
         assert client.get("/api/payments", headers=admin).status_code == 200
         assert "raw_notification" not in str(client.get("/api/payments", headers=admin).json())
     finally:

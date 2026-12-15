@@ -92,6 +92,7 @@ $('refresh').addEventListener('click', load);
 $('tenant-refresh').addEventListener('click', loadTenantAccount);
 $('generate-obligations').addEventListener('click', generateObligations);
 $('finance-review-refresh').addEventListener('click', refreshFinanceReview);
+$('bank-notice-filter').addEventListener('change', refreshFinanceReview);
 $('charge-concept-form').addEventListener('submit', saveChargeConcept);
 $('new-property').addEventListener('click', () => openPropertyEditor());
 $('cancel-property').addEventListener('click', closePropertyEditor);
@@ -332,11 +333,12 @@ async function refreshFinanceReview() {
   if (!isAdmin()) return;
   const list = $('finance-review-list');
   const message = $('finance-review-message');
+  const noticeStatus = $('bank-notice-filter').value;
   list.replaceChildren(); message.textContent = 'Cargando revisiones pendientes...';
   try {
     const [intents, notices, payments, recorded, processing, failedEmails] = await Promise.all([
       request('/finance/payment-intents?status=pending'),
-      request('/finance/bank-notices?status=pending'),
+      request(`/finance/bank-notices?status=${encodeURIComponent(noticeStatus)}`),
       request('/finance/unallocated-payments'),
       request('/payments'),
       request('/finance/processing-status'),
@@ -360,11 +362,16 @@ async function refreshFinanceReview() {
       const confirm=element('button','','Confirmar pago');confirm.type='button';confirm.addEventListener('click',async()=>{try{const result=await request(`/finance/payment-intents/${intent.id}/confirm`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({paid_at:new Date(date.value).toISOString()})});await refreshFinanceReview();await refreshObligations();message.textContent='Pago confirmado. ';const receipt=element('a','button secondary','Abrir recibo PDF');receipt.href=result.receipt;receipt.target='_blank';receipt.rel='noopener';message.append(receipt);}catch(error){message.textContent=error.message;}});
       card.append(date,confirm);list.append(card);
     });
-    list.append(element('h3','','Avisos bancarios por revisar'));
-    if (!notices.length) list.append(element('p','empty-state','No hay avisos pendientes.'));
+    const noticeStatusLabel = {pending:'Avisos bancarios pendientes',matched:'Avisos bancarios conciliados',rejected:'Avisos bancarios rechazados'}[noticeStatus];
+    list.append(element('h3','',noticeStatusLabel));
+    if (!notices.length) list.append(element('p','empty-state',`No hay avisos ${noticeStatus === 'pending' ? 'pendientes' : noticeStatus === 'matched' ? 'conciliados' : 'rechazados'}.`));
     notices.forEach(notice=>{
       const card=element('article','user-card');
       card.append(element('h4','',`${notice.sender||'Remitente desconocido'} · ${notice.reference||'sin referencia'}`),element('p','',`Contrato: ${notice.contract_id??'no identificado'} · Importe: ${notice.amount?`$ ${Number(notice.amount).toLocaleString('es-CO')}`:'no identificado'} · ${notice.review_reason}`));
+      if (notice.status === 'matched' && notice.payment_id) {
+        const receipt=element('a','button secondary','Abrir recibo PDF');receipt.href=`/api/payments/${notice.payment_id}/receipt`;receipt.target='_blank';receipt.rel='noopener';card.append(receipt);
+      }
+      if (notice.status !== 'pending') { list.append(card); return; }
       const matches=intents.filter(item=>item.contract_id===notice.contract_id&&Number(item.amount)===Number(notice.amount)&&(!notice.reference||item.reference===notice.reference));
       if(matches.length){const select=document.createElement('select');matches.forEach(item=>{const option=document.createElement('option');option.value=item.id;option.textContent=`${item.reference} · $ ${Number(item.amount).toLocaleString('es-CO')}`;select.append(option);});const match=element('button','','Conciliar aviso');match.type='button';match.addEventListener('click',async()=>{try{const result=await request(`/finance/bank-notices/${notice.id}/match`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({intent_id:Number(select.value)})});await refreshFinanceReview();await refreshObligations();message.textContent='Aviso conciliado. ';const receipt=element('a','button secondary','Abrir recibo PDF');receipt.href=result.receipt;receipt.target='_blank';receipt.rel='noopener';message.append(receipt);}catch(error){message.textContent=error.message;}});card.append(select,match);}
       const reject=element('button','secondary','Rechazar');reject.type='button';reject.addEventListener('click',async()=>{const reason=window.prompt('Motivo del rechazo (mínimo 5 caracteres):');if(!reason)return;try{await request(`/finance/bank-notices/${notice.id}/reject`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({reason})});await refreshFinanceReview();}catch(error){message.textContent=error.message;}});card.append(reject);list.append(card);
