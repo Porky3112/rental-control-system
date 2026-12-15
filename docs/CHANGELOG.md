@@ -1,5 +1,13 @@
 # Historial de cambios y validación
 
+## 2026-12-14 — Cierre de Fase 4
+
+- Se validó el flujo completo con IMAP/SMTP sintéticos: recepción UID, lectura no marcada hasta persistir, reintento, formato soportado, autenticidad DMARC, conciliación exacta, idempotencia/duplicados, avisos no válidos pendientes, recibo PDF, permisos de descarga, outbox y reintento administrativo; además, historial de pagos y entregas en la web por rol.
+- Runner protegido: **13 passed, 109 deselected en 7.82 s**, revisión `e3f4a5b6c702`, destino único `127.0.0.1:55432/alquileres_test`. Sin migraciones durante esta validación, bancos contactados ni correos reales enviados. `compileall`, `node --check app/static/app.js` y `git diff --check` aprobados. La revisión visual administrativa ya fue aprobada por el usuario.
+- Fase 4 cerrada funcionalmente. Para la operación de cada instalación falta su configuración autorizada de buzón y SMTP; no es bloqueo del código ni se validó con servicios externos por instrucción.
+- Commits/push de Fase 4: `1d79e21`, `95cab80`, `5370464`, `fc53a97`, `536056f`, `0cccbc3`, rama `feature/fase2-propiedades`. No merge ni despliegue.
+- Paquete de continuidad: `deliverables/FASE4_CONTINUIDAD_20261214.zip`; SHA-256 en el archivo hermano `.zip.sha256`. El ZIP excluye secretos, bases, almacenamiento, respaldos, entornos virtuales, archivos locales de validación y el paquete previo de Fase 3.
+
 ## 2026-12-14 — Fase 4, lectura IMAP con UID estable
 
 - La búsqueda, lectura `BODY.PEEK[]` y confirmación `\Seen` usan ahora UID IMAP estable, evitando confundir números de secuencia si cambia la bandeja durante el ciclo. Errores en búsqueda, lectura o ausencia del cuerpo provocan el fallo del ciclo; el mensaje no se confirma y queda para reintento.

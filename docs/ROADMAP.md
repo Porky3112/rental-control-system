@@ -7,10 +7,10 @@
 | 1 | Base de aplicación, autenticación, roles y seguridad | Implementada en el código y aceptada como base | Mantener regresión de autenticación, autorización y acceso a recursos |
 | 2 | Usuarios, propiedades, contratos, documentos y cargos | Implementada y validada en backend, frontend e integración aislada | Obligaciones se generan por acción admin; automatización mensual no documentada |
 | 3 | Finanzas | Funcionalidad financiera y correo saliente por destinatario implementados; suite HTTP/PostgreSQL aprobada; Fase 3 sigue abierta | Configurar SMTP de plataforma, verificar entrega externa, revisión bancaria y separar el parche |
-| 4 | Recepción bancaria, conciliación y comprobantes | Worker IMAP, estado durable y revisión/reintento admin integrados; bloque actual probado en DB aislada | Cerrar revisión visual admin; continuar resiliencia/outbox y documentación operativa por despliegue |
+| 4 | Recepción bancaria, conciliación y comprobantes | Cerrada funcionalmente y validada con integraciones simuladas en DB aislada | Configurar SMTP/IMAP por instalación antes de uso operativo; sin validación externa en esta fase |
 | 5+ | Por precisar | Sin plan de alcance confirmado | Definir alcance al cerrar Fase 4 |
 
-## Fase 4 — Recepción automatizada de pagos (bloques actuales)
+## Fase 4 — Recepción automatizada de pagos (cerrada)
 
 1. Se completó la lectura periódica IMAP existente: mensajes `UNSEEN` se obtienen con `BODY.PEEK[]`; cada notificación se procesa con la ruta Fase 3 y solo se marca leída tras persistir aviso/resultado. El fingerprint y la restricción única conservan idempotencia.
 2. La autenticación DMARC, allowlist, contrato, referencia, importe y declaración pendientes continúan como requisitos de auto-confirmación. Los casos no confiables o inciertos se guardan pendientes; revisión manual conserva sus controles exactos.
@@ -24,7 +24,8 @@
 10. Historial web de la cola de comprobantes: el panel filtra pending/sending/sent/failed con metadatos sanitizados y reintenta únicamente fallidos; backend/API ya existente. Runner protegido: 2 passed, 118 deselected en 4.32 s, revisión `e3f4a5b6c702`, DB aislada; compileall, node y diff-check aprobados. Sin migración ni envío externo. Commit `5370464` publicado.
 11. Descarga del PDF desde la sesión web: UI obtiene el recibo con Bearer y lo descarga como archivo local; prueba HTTP valida generación real y acceso admin/propietario/inquilino, rechazo a otro inquilino y anónimo. Runner: 3 passed, 118 deselected en 6.22 s, DB aislada; sin migración ni correo externo. Commit `fc53a97` publicado.
 12. Historial de pagos para inquilinos: API filtra por su propia identidad y la interfaz conserva recibos de contratos terminados. Runner: 3 passed, 118 deselected en 3.43 s, DB aislada; RBAC, URL PDF y cero resultados para otro inquilino comprobados. Sin migración/correo externo. Commit `536056f` publicado.
-13. Lectura IMAP por UID: búsqueda, lectura no marcada y acuse usan IDs estables; errores de búsqueda/lectura no se silencian y dejan el mensaje para reintento. Runner sintético: 2 passed, 120 deselected en 1.36 s, revisión `e3f4a5b6c702`, DB aislada. Sin migración/buzón real; publicación pendiente.
+13. Lectura IMAP por UID: búsqueda, lectura no marcada y acuse usan IDs estables; errores de búsqueda/lectura no se silencian y dejan el mensaje para reintento. Runner sintético: 2 passed, 120 deselected en 1.36 s, revisión `e3f4a5b6c702`, DB aislada. Commit `0cccbc3` publicado.
+14. Cierre final: runner protegido **13 passed, 109 deselected en 7.82 s**, revisión `e3f4a5b6c702`. Incluye IMAP, parser/DMARC, conciliación/dedupe, errores, PDF y RBAC, SMTP simulado/outbox/reintento, frontend y aislamiento por rol. Sin migración, servicios externos ni datos bancarios reales. Se genera ZIP de continuidad con SHA-256 sidecar.
 
 ## Fase 3 — Finanzas (bloque actual)
 
