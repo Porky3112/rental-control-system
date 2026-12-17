@@ -8,7 +8,9 @@
 | 2 | Usuarios, propiedades, contratos, documentos y cargos | Implementada y validada en backend, frontend e integración aislada | Obligaciones se generan por acción admin; automatización mensual no documentada |
 | 3 | Finanzas | Funcionalidad financiera y correo saliente por destinatario implementados; suite HTTP/PostgreSQL aprobada; Fase 3 sigue abierta | Configurar SMTP de plataforma, verificar entrega externa, revisión bancaria y separar el parche |
 | 4 | Recepción bancaria, conciliación y comprobantes | Cerrada funcionalmente y validada con integraciones simuladas en DB aislada | Configurar SMTP/IMAP por instalación antes de uso operativo; sin validación externa en esta fase |
-| 5+ | Por precisar | Sin plan de alcance confirmado | Definir alcance al cerrar Fase 4 |
+| 5 | Cartera mensual por propiedad | Cerrada | 122 pruebas aprobadas con PostgreSQL aislado y Edge |
+| 6 | Gastos por propiedad | Propuesta | Registrar conceptos, importes, fechas y comprobantes con auditoría y permisos |
+| 7 | Flujo de caja por propiedad | Propuesta | Cruzar pagos por fecha de recaudo con egresos y ofrecer exportación |
 
 ## Fase 4 — Recepción automatizada de pagos (cerrada)
 

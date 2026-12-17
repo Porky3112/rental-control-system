@@ -1,6 +1,7 @@
 """Real HTTP/PostgreSQL coverage for declared payments and allocation."""
 
 import asyncio
+import os
 from datetime import datetime, timedelta, time, timezone
 from decimal import Decimal
 from email.message import EmailMessage
@@ -146,6 +147,38 @@ async def _cleanup(contract_id, obligation_ids, user_ids, property_id, fingerpri
         await session.commit()
 
 
+def _check_portfolio_in_edge(client, email, property_id):
+    """Forward browser requests to the actual FastAPI app and isolated PostgreSQL."""
+    from playwright.sync_api import expect, sync_playwright
+
+    def forward(route):
+        request = route.request
+        if not request.url.startswith("http://testserver/"):
+            route.abort()
+            return
+        response = client.request(
+            request.method, request.url, content=request.post_data_buffer,
+            headers={k: v for k, v in request.headers.items() if k in ("authorization", "content-type")},
+        )
+        route.fulfill(status=response.status_code, body=response.content,
+                      content_type=response.headers.get("content-type", "text/plain"))
+
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(channel="msedge")
+        page = browser.new_page()
+        page.route("**/*", forward)
+        page.goto("http://testserver/")
+        page.fill("#email", email)
+        page.fill("#password", PASSWORD)
+        page.locator("#login-form button").first.click()
+        row = page.locator("#portfolio-results tbody tr").filter(has_text=f"(#{property_id})")
+        expect(row).to_be_visible(timeout=15000)
+        expect(row.locator("td").last).to_contain_text("0,00")
+        page.fill("#portfolio-month", "2099-01")
+        expect(page.locator("#portfolio-status")).to_contain_text("No hay obligaciones")
+        browser.close()
+
+
 def test_payment_declaration_exact_confirmation_and_pending_bank_notice(monkeypatch):
     monkeypatch.setattr(settings, "imap_allowed_senders", "verified-bank@example.com")
     monkeypatch.setattr(settings, "imap_trusted_authserv_id", "mx.google.com")
@@ -203,6 +236,21 @@ def test_payment_declaration_exact_confirmation_and_pending_bank_notice(monkeypa
         created = client.post("/api/finance/payment-intents", headers=tenant, json=payload)
         assert created.status_code == 200, created.text
         intent = created.json()
+        summary = "/api/finance/monthly-summary"
+        period = {"year": item["year"], "month": item["month"]}
+        assert client.get(summary, params=period, headers=tenant).status_code == 403
+        assert client.get(summary, params={**period, "month": 13}, headers=admin).status_code == 422
+
+        def portfolio():
+            response = client.get(summary, params=period, headers=admin)
+            assert response.status_code == 200
+            data = response.json()
+            for key, total in data["totals"].items():
+                assert Decimal(total) == sum(Decimal(row[key]) for row in data["properties"])
+            return next(row for row in data["properties"] if row["property_id"] == property_id)
+
+        pending = portfolio()
+        assert pending["paid"] == "0.00" and pending["outstanding"] == "1001.00"
         assert intent["reference"].startswith("CA-")
         assert client.post("/api/finance/payment-intents", headers=other, json=payload).status_code == 404
 
@@ -237,6 +285,11 @@ def test_payment_declaration_exact_confirmation_and_pending_bank_notice(monkeypa
                 return await session.scalar(select(BankPaymentNotice).where(BankPaymentNotice.fingerprint == matched_fingerprint))
         notice = _run(matched_notice())
         assert notice.status == "matched"
+        settled = portfolio()
+        assert settled["billed"] == "1000.00" and settled["fees"] == "1.00"
+        assert settled["paid"] == "1001.00" and settled["outstanding"] == "0.00"
+        if os.getenv("PHASE5_EDGE") == "1":
+            _check_portfolio_in_edge(client, admin_email, property_id)
         payment_id = notice.payment_id
 
         async def payment_emails():

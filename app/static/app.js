@@ -106,6 +106,9 @@ function logout() {
   $('tenant-module').hidden = true;
   $('obligation-module').hidden = true;
   $('finance-review-module').hidden = true;
+  portfolioVersion++;
+  $('portfolio-results').replaceChildren();
+  $('portfolio-month').value = '';
   $('charge-concept-module').hidden = true;
   showApp();
 }
@@ -133,6 +136,8 @@ $('refresh').addEventListener('click', load);
 $('tenant-refresh').addEventListener('click', loadTenantAccount);
 $('generate-obligations').addEventListener('click', generateObligations);
 $('finance-review-refresh').addEventListener('click', refreshFinanceReview);
+let portfolioVersion = 0;
+$('portfolio-month').addEventListener('change', refreshPortfolio);
 $('bank-notice-filter').addEventListener('change', refreshFinanceReview);
 $('email-delivery-filter').addEventListener('change', refreshFinanceReview);
 $('charge-concept-form').addEventListener('submit', saveChargeConcept);
@@ -377,8 +382,59 @@ async function refreshObligations() {
   } catch (error) { $('obligation-message').textContent = error.message; }
 }
 
+async function refreshPortfolio() {
+  if (!isAdmin()) return;
+  const version = ++portfolioVersion;
+  const month = $('portfolio-month').value;
+  const status = $('portfolio-status');
+  const results = $('portfolio-results');
+  results.replaceChildren();
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
+    status.textContent = 'Selecciona un mes válido.';
+    return;
+  }
+  status.textContent = 'Consultando cartera…';
+  try {
+    const [year, period] = month.split('-');
+    const data = await request(`/finance/monthly-summary?year=${year}&month=${period}`);
+    if (version !== portfolioVersion || !isAdmin()) return;
+    if (!data.properties.length) {
+      status.textContent = 'No hay obligaciones para este mes.';
+      return;
+    }
+    status.textContent = `Saldo al ${data.as_of}. Incluye pagos confirmados aplicados a este periodo, aunque se hayan recibido después.`;
+    const currency = new Intl.NumberFormat('es-CO', {
+      style: 'currency', currency: 'COP', minimumFractionDigits: 2, maximumFractionDigits: 2
+    });
+    const table = element('table');
+    table.setAttribute('aria-label', 'Cartera de ' + month);
+    const header = table.createTHead().insertRow();
+    for (const label of ['Propiedad', 'Facturado', 'Mora causada', 'Pagos aplicados', 'Saldo']) {
+      header.append(element('th', '', label));
+    }
+    function addRow(section, name, values) {
+      const row = section.insertRow();
+      row.append(element('th', '', name));
+      for (const key of ['billed', 'fees', 'paid', 'outstanding']) {
+        const cell = row.insertCell();
+        cell.textContent = currency.format(values[key]);
+      }
+    }
+    const body = table.createTBody();
+    for (const item of data.properties) addRow(body, `${item.name} (#${item.property_id})`, item);
+    addRow(table.createTFoot(), 'Total', data.totals);
+    results.append(table);
+  } catch (error) {
+    if (version === portfolioVersion) status.textContent = error.message;
+  }
+}
+
 async function refreshFinanceReview() {
   if (!isAdmin()) return;
+  $('portfolio-month').value ||= new Intl.DateTimeFormat('sv-SE', {
+    timeZone: 'America/Bogota', year: 'numeric', month: '2-digit'
+  }).format(new Date());
+  void refreshPortfolio();
   const list = $('finance-review-list');
   const message = $('finance-review-message');
   const noticeStatus = $('bank-notice-filter').value;

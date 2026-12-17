@@ -75,6 +75,14 @@
       </section>
 
       <section id="finance-review-module" class="panel" hidden>
+        <div class="section-head">
+          <h2>Cartera por propiedad</h2>
+          <label>Mes de la obligación
+            <input id="portfolio-month" type="month" required>
+          </label>
+        </div>
+        <p id="portfolio-status" role="status"></p>
+        <div id="portfolio-results"></div>
         <div class="section-head"><h2>Revisión de pagos</h2><button id="finance-review-refresh" class="secondary" type="button">Actualizar</button></div>
         <label>Estado de avisos bancarios
           <select id="bank-notice-filter" aria-label="Estado de avisos bancarios">

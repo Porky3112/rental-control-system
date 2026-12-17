@@ -1,5 +1,9 @@
 # Contexto del proyecto
 
+## Fase 5 — Cartera mensual (16-12-2026)
+
+Administración puede consultar en Revisión de pagos la cartera por inmueble del mes seleccionado. El saldo se calcula al día actual de Bogotá. El periodo corresponde a la obligación. Los pagos posteriores aplicados a esa obligación actualizan su saldo. Fase cerrada con 122 pruebas aprobadas en 45,83 s, incluida la comprobación autenticada en Edge con PostgreSQL aislado.
+
 ## Fase 4 — cierre (14-12-2026)
 
 - Cierre de validación: runner protegido **13 passed, 109 deselected en 7.82 s**, revisión `e3f4a5b6c702`, exclusivamente `127.0.0.1:55432/alquileres_test`. Cubrió IMAP sintético, parseo/DMARC, conciliación y duplicados, notificaciones inválidas, PDF real en temporal y RBAC de recibos, cola/reintento con SMTP simulado, UI y permisos/historial por rol. Sin migración ni contacto externo. `compileall`, `node --check` y `git diff --check` aprobados.

@@ -1,5 +1,11 @@
 # Operación local, pruebas y datos
 
+## Prueba de interfaz de cartera
+
+Para validar el flujo completo con Edge y Playwright, usar `$env:PHASE5_EDGE='1'` en la sesión de PowerShell antes de ejecutar `.\scripts\run_patch009_integration.ps1`. El navegador envía sus solicitudes a FastAPI mediante TestClient, con la base aislada del runner. El caso comprueba acceso administrativo, saldo tras conciliación y cambio de mes.
+
+Con Edge y Playwright para Python instalados, ejecutar `.\.venv\Scripts\python.exe scripts/check_phase5_ui.py`. El navegador intercepta las solicitudes y usa respuestas locales simuladas. La integración HTTP con datos persistentes se comprueba aparte con el runner protegido.
+
 ## Worker de pagos IMAP (Fase 4)
 
 - En producción, el scheduler activa el ciclo según `IMAP_POLL_SECONDS` únicamente cuando host, usuario, secreto y allowlist están configurados. `IMAP_TRUSTED_AUTHSERV_ID` sigue siendo obligatorio para auto-confirmar: sin DMARC confiable, el aviso se persiste para revisión.

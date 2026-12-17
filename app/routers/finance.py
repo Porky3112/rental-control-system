@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 from decimal import Decimal
 import os
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -39,11 +39,53 @@ from app.services.finance import (
     local_day,
     money,
     obligation_balance,
+    today_in_bogota,
 )
 
 
 router = APIRouter(prefix="/api/finance", tags=["Finanzas"])
 admin = require_roles(Role.SUPER_ADMIN, Role.ADMIN)
+
+
+@router.get("/monthly-summary")
+async def monthly_summary(
+    year: int = Query(ge=1, le=9999),
+    month: int = Query(ge=1, le=12),
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(admin),
+):
+    """Current balances grouped by obligation period, regardless of payment date."""
+    as_of = today_in_bogota()
+    statement = (
+        select(MonthlyObligation, Contract, Property)
+        .join(Contract, Contract.id == MonthlyObligation.contract_id)
+        .join(Property, Property.id == Contract.property_id)
+        .where(MonthlyObligation.period_year == year, MonthlyObligation.period_month == month)
+        .order_by(Property.name, Property.id)
+    )
+    totals = dict.fromkeys(("billed", "fees", "paid", "outstanding"), Decimal("0.00"))
+    groups = {}
+    for obligation, contract, prop in (await db.execute(statement)).all():
+        balance = await obligation_balance(db, obligation, as_of=as_of, include_reservations=False)
+        row = groups.setdefault(prop.id, {
+            "property_id": prop.id, "name": prop.name,
+            **dict.fromkeys(totals, Decimal("0.00")),
+        })
+        amounts = {
+            "billed": obligation.amount,
+            "fees": balance["late_fee_accrued"],
+            "paid": balance["paid"],
+            "outstanding": balance["total_outstanding"],
+        }
+        for key, amount in amounts.items():
+            row[key] += amount
+            totals[key] += amount
+
+    def serialize(row):
+        return {key: str(value) if key in totals else value for key, value in row.items()}
+
+    return {"as_of": as_of, "totals": serialize(totals),
+            "properties": [serialize(row) for row in groups.values()]}
 
 
 @router.get("/processing-status")

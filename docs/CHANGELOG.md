@@ -1,5 +1,12 @@
 # Historial de cambios y validación
 
+## 2026-12-16 — Cierre de Fase 5
+
+- Cartera administrativa por mes de obligación con facturación, mora, pagos aplicados y saldo por propiedad y total general. Cambios en `app/routers/finance.py`, `app/services/finance.py` y `app/static/{index.html,app.js,styles.css}`.
+- Pasaron `compileall`, `node --check app/static/app.js`, `git diff --check`, prueba sin conexión en Edge con `scripts/check_phase5_ui.py` y comprobación HTTP con sesión simulada (403, 422, abono parcial con mora y mes vacío).
+- Se amplió `tests/integration/test_phase3_finance_http.py` para comprobar el saldo antes y después de conciliar. Se inicializó únicamente la base aislada de Docker en 127.0.0.1:55432/alquileres_test con el script protegido hasta e3f4a5b6c702. Suite inicial de 122 pruebas aprobadas en 42,42 s. La prueba adicional en Edge detectó que el navegador omitía decimales en COP. Se fijaron dos decimales. Resultado final de scripts/run_patch009_integration.ps1 con PHASE5_EDGE=1, 122 passed en 45.83 s, incluido inicio de sesión, saldo conciliado y cambio de mes en Edge con FastAPI y PostgreSQL. Sin migración nueva ni despliegue.
+- Se actualizaron los cinco documentos de continuidad. Siguiente objetivo tras la validación y publicación del bloque: gastos por propiedad.
+
 ## 2026-12-14 — Cierre de Fase 4
 
 - Se validó el flujo completo con IMAP/SMTP sintéticos: recepción UID, lectura no marcada hasta persistir, reintento, formato soportado, autenticidad DMARC, conciliación exacta, idempotencia/duplicados, avisos no válidos pendientes, recibo PDF, permisos de descarga, outbox y reintento administrativo; además, historial de pagos y entregas en la web por rol.

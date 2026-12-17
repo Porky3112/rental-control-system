@@ -64,6 +64,7 @@ async def obligation_balance(
     principal = Decimal(obligation.amount)
     accrued_fee = Decimal("0")
     fee_paid = Decimal("0")
+    paid = Decimal("0")
     rate = Decimal("0")
     if contract and contract.late_fee_enabled and contract.late_fee_daily_rate:
         rate = Decimal(contract.late_fee_daily_rate) / PERCENT
@@ -85,6 +86,7 @@ async def obligation_balance(
         payment_day = local_day(paid_at)
         if payment_day > as_of:
             continue
+        paid += Decimal(allocation.amount)
         if payment_day >= cursor:
             days = (payment_day - cursor).days + 1
             if principal > 0 and rate > 0:
@@ -113,6 +115,7 @@ async def obligation_balance(
     reserved = money(Decimal(reserved))
     return {
         "principal_outstanding": principal_outstanding,
+        "paid": money(paid),
         "late_fee_accrued": money(accrued_fee),
         "late_fee_outstanding": fee_outstanding,
         "total_outstanding": total_outstanding,

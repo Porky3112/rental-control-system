@@ -1,5 +1,9 @@
 # Arquitectura técnica
 
+## Cartera mensual
+
+`GET /api/finance/monthly-summary?year=2026&month=12` admite admin y superadmin. Agrupa las obligaciones del periodo por ID de propiedad y calcula el total general. Reutiliza `obligation_balance` sin reservas y suma las asignaciones de pagos confirmados hasta la fecha local. Los importes viajan como cadenas decimales. Se excluyen propiedades sin obligaciones en el periodo y pagos sin asignación. La consulta es de lectura y no requiere migración.
+
 ## Vista general
 
 ```text

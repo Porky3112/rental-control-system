@@ -96,6 +96,11 @@ footer { text-align: center; color: #8190a2; font-size: 12px; margin: 35px 0; }
 .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; }
 .form-grid label { margin: 8px 0; }
 .form-wide { grid-column: 1 / -1; }
+#portfolio-results { overflow-x: auto; margin-bottom: 1.5rem; }
+#portfolio-results table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+#portfolio-results :is(th,td) { text-align: right; padding: .75rem; border-bottom: 1px solid var(--line); white-space: nowrap; }
+#portfolio-results th:first-child { text-align: left; }
+#portfolio-results :is(thead,tfoot) { background: #edf5f4; color: #164943; font-weight: 700; }
 .danger-button { background: #fcebea; color: #9d2721; }
 .danger-button:hover { background: #f8d8d5; }
 .history-entry { margin: 10px 0; }
