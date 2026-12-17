@@ -10,7 +10,7 @@ STATIC = Path(__file__).resolve().parents[1] / "app/static"
 
 def respond(route):
     path = route.request.url.removeprefix("http://localhost/")
-    if path in ("", "static/app.js", "static/styles.css"):
+    if path in ("", "static/modules.js", "static/app.js", "static/styles.css"):
         route.fulfill(path=STATIC / (path.split("/")[-1] or "index.html"))
     elif path == "api/finance/monthly-summary?year=2026&month=12":
         values = dict(billed="1000.00", fees="1.00", paid="250.00", outstanding="751.00")
@@ -31,8 +31,9 @@ with sync_playwright() as playwright:
     page.goto("http://localhost/")
     page.evaluate("""() => {
         currentUser = {role:'admin'};
-        $('app').hidden = $('finance-review-module').hidden = false;
+        $('app').hidden = $('portfolio-module').hidden = false;
     }""")
+    page.click('[aria-controls="portfolio-module"]')
     selector = page.locator("#portfolio-month")
     selector.fill("2026-12")
     expect(page.locator("#portfolio-results tbody th")).to_have_text("Casa <B> (#9)")

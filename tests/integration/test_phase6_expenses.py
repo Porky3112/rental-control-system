@@ -33,6 +33,8 @@ async def seed(prefix, password):
         await db.flush()
         prop = Property(name=prefix, address="Calle de prueba", owner_id=users[1].id)
         db.add(prop)
+        db.add_all([Property(name=f"Edificio {prefix} {i:02}", address="Calle de prueba",
+                             owner_id=users[1].id) for i in range(11)])
         await db.flush()
         result = prop.id, [(u.id, u.email) for u in users]
         await db.commit()
@@ -64,7 +66,7 @@ async def cleanup(prop, users):
         contracts = select(Contract.id).where(Contract.property_id == prop)
         await db.execute(delete(Payment).where(Payment.contract_id.in_(contracts)))
         await db.execute(delete(Contract).where(Contract.property_id == prop))
-        await db.execute(delete(Property).where(Property.id == prop))
+        await db.execute(delete(Property).where(Property.owner_id == users[1][0]))
         await db.execute(delete(User).where(User.id.in_(ids)))
         await db.commit()
 
@@ -102,10 +104,27 @@ def check_edge(prop, users, password, pdf):
                     page.fill("#email", users[index][1])
                     page.fill("#password", password)
                     page.locator("#login-form button").first.click()
-                    page.select_option("#expense-property", str(prop), timeout=15000)
+                    expect(page.locator("#overview")).to_be_visible()
+                    if index != 3:
+                        page.click('[aria-controls="expenses"]', timeout=15000)
+                        page.select_option("#expense-property", str(prop), timeout=15000)
                     return page
 
                 admin = login(0)
+                admin.click('[aria-controls="property-module"]')
+                expect(admin.locator("#expenses")).to_be_hidden()
+                prefix = users[0][1].split("-")[0]
+                admin.fill("#property-search", f"Edificio {prefix}")
+                expect(admin.locator(".property-entry")).to_have_count(10)
+                admin.click("#property-next")
+                expect(admin.locator(".property-entry")).to_have_count(1)
+                admin.click(".property-entry summary")
+                expect(admin.locator(".property-detail")).to_contain_text("Editar")
+                admin.fill("#property-search", prefix)
+                expect(admin.locator("#property-prev")).to_be_disabled()
+                admin.click('[aria-controls="contract-module"]')
+                expect(admin.locator("#contracts-list")).to_contain_text(prefix)
+                admin.click('[aria-controls="expenses"]')
                 admin.click("#expense-new")
                 admin.fill("#expense-form [name=concept]", "Pintura")
                 admin.fill("#expense-form [name=amount]", "32000.25")
@@ -138,6 +157,18 @@ def check_edge(prop, users, password, pdf):
                 expect(admin.locator("#expense-list")).to_contain_text("Registro duplicado")
                 expect(admin.locator("#expense-total")).to_contain_text("0,00")
                 expect(admin.locator("#cash-stats .stat").last).to_contain_text("50.000,75")
+                owner.set_viewport_size({"width": 390, "height": 844})
+                owner.select_option("#module-select", "property-module")
+                expect(owner.locator("#property-module")).to_be_visible()
+                owner.locator(".property-entry summary").first.click()
+                expect(owner.locator(".property-detail")).to_be_visible()
+                expect(owner.locator(".property-detail button")).to_have_count(0)
+                assert owner.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+                tenant = login(3)
+                tenant.click('[aria-controls="tenant-module"]')
+                expect(tenant.locator("#tenant-module")).to_be_visible()
+                expect(tenant.locator('[aria-controls="expenses"]')).to_be_hidden()
+                expect(tenant.locator('[aria-controls="property-module"]')).to_be_hidden()
                 browser.close()
         finally:
             server.should_exit = True

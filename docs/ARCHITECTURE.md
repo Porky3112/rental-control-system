@@ -1,5 +1,11 @@
 # Arquitectura técnica
 
+## Navegación de módulos
+
+`app/static/modules.js` mantiene una sola sección activa y sincroniza el menú lateral y el selector móvil. Observa el atributo `hidden` que gestionan los módulos existentes según el perfil y la disponibilidad de datos. El servidor conserva el control de permisos. La sesión vuelve al resumen al salir.
+
+La paginación de propiedades se realiza en el navegador sobre la lista autorizada completa. El filtro y la búsqueda se aplican antes de paginar. Se renderizan hasta diez filas y se solicitan las fotos al desplegar el inmueble. La paginación no reduce el tamaño de la respuesta de la API.
+
 ## Fase 7 — Flujo de caja mensual
 
 `GET /api/finance/properties/{property_id}/cash-flow?year=2026&month=12` comparte el control de acceso de gastos. Administración y el propietario actual del inmueble pueden consultar sus movimientos. Los inquilinos no tienen acceso.

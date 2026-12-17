@@ -37,6 +37,12 @@
         <button id="logout" class="secondary" type="button">Cerrar sesión</button>
       </nav>
 
+      <div class="module-layout">
+      <aside>
+        <nav id="module-menu" aria-label="Módulos"></nav>
+        <label class="mobile-module">Módulo<select id="module-select"></select></label>
+      </aside>
+      <div id="module-body">
       <section id="report-email-module" class="panel">
         <h2>Correo para reportes y avisos</h2>
         <form id="report-email-form" class="inline-form">
@@ -48,18 +54,21 @@
         <p id="report-email-status" class="message" role="status"></p>
       </section>
 
-      <section class="stats" id="stats" aria-label="Indicadores"></section>
-
-      <section class="panel">
+      <section id="overview" class="panel current-module">
         <div class="section-head">
           <h2>Resumen</h2>
           <button id="refresh" class="secondary" type="button">Actualizar</button>
         </div>
+        <div class="stats" id="stats" aria-label="Indicadores"></div>
         <div id="content" class="content">
           <p>Consultando información...</p>
         </div>
       </section>
 
+      <section id="owner-payments" class="panel" hidden>
+        <h2>Pagos recibidos</h2>
+        <div id="owner-payment-list" class="content"></div>
+      </section>
       <section id="tenant-module" class="panel" hidden>
         <div class="section-head"><h2>Mi alquiler</h2><button id="tenant-refresh" class="secondary" type="button">Actualizar</button></div>
         <p id="tenant-message" class="message" role="status"></p>
@@ -74,7 +83,7 @@
         <div id="obligations-list" class="contract-list"></div>
       </section>
 
-      <section id="finance-review-module" class="panel" hidden>
+      <section id="portfolio-module" class="panel" hidden>
         <div class="section-head">
           <h2>Cartera por propiedad</h2>
           <label>Mes de la obligación
@@ -83,6 +92,8 @@
         </div>
         <p id="portfolio-status" role="status"></p>
         <div id="portfolio-results"></div>
+      </section>
+      <section id="finance-review-module" class="panel" hidden>
         <div class="section-head"><h2>Revisión de pagos</h2><button id="finance-review-refresh" class="secondary" type="button">Actualizar</button></div>
         <label>Estado de avisos bancarios
           <select id="bank-notice-filter" aria-label="Estado de avisos bancarios">
@@ -180,7 +191,12 @@
           </form>
         </div>
         <p id="property-message" class="message" role="status"></p>
-        <div id="properties-list" class="property-grid"></div>
+        <div id="properties-list"></div>
+        <div id="property-pages" hidden>
+          <button id="property-prev" type="button" class="secondary">Anterior</button>
+          <span id="property-page" role="status"></span>
+          <button id="property-next" type="button" class="secondary">Siguiente</button>
+        </div>
       </section>
 
       <section id="user-module" class="panel" hidden>
@@ -349,10 +365,13 @@
         </form>
         <div id="charge-concepts-list" class="user-list"></div>
       </section>
+      </div>
+      </div>
     </section>
 
     <footer>Control de Alquileres · Gestión clara, información trazable</footer>
   </main>
+  <script src="/static/modules.js"></script>
   <script src="/static/app.js"></script>
   <script src="/static/cash-flow.js"></script>
   <script src="/static/expenses.js"></script>

@@ -147,7 +147,7 @@ async def _cleanup(contract_id, obligation_ids, user_ids, property_id, fingerpri
         await session.commit()
 
 
-def _check_portfolio_in_edge(client, email, property_id):
+def _check_portfolio_in_edge(client, email, property_id, contract_id, reference):
     """Forward browser requests to the actual FastAPI app and isolated PostgreSQL."""
     from playwright.sync_api import expect, sync_playwright
 
@@ -171,11 +171,24 @@ def _check_portfolio_in_edge(client, email, property_id):
         page.fill("#email", email)
         page.fill("#password", PASSWORD)
         page.locator("#login-form button").first.click()
+        expect(page.locator("#stats .stat")).to_have_count(3, timeout=15000)
+        page.click('[aria-controls="obligation-module"]')
+        contract = page.locator("#obligations-list form").filter(has_text=f"Contrato #{contract_id}").first
+        expect(contract).to_be_visible()
+        expect(contract).to_contain_text("Saldo: $ 0")
+        page.click('[aria-controls="finance-review-module"]')
+        expect(page.locator("#finance-processing-status")).to_contain_text("Procesamiento automático")
+        page.select_option("#bank-notice-filter", "matched")
+        notice = page.locator("#finance-review-list article").filter(has_text=reference).first
+        expect(notice.get_by_text("Descargar recibo PDF")).to_be_visible()
+        page.click('[aria-controls="portfolio-module"]')
         row = page.locator("#portfolio-results tbody tr").filter(has_text=f"(#{property_id})")
         expect(row).to_be_visible(timeout=15000)
         expect(row.locator("td").last).to_contain_text("0,00")
         page.fill("#portfolio-month", "2099-01")
         expect(page.locator("#portfolio-status")).to_contain_text("No hay obligaciones")
+        page.click("#logout")
+        expect(page.locator("#login")).to_be_visible()
         browser.close()
 
 
@@ -289,7 +302,7 @@ def test_payment_declaration_exact_confirmation_and_pending_bank_notice(monkeypa
         assert settled["billed"] == "1000.00" and settled["fees"] == "1.00"
         assert settled["paid"] == "1001.00" and settled["outstanding"] == "0.00"
         if os.getenv("PHASE5_EDGE") == "1":
-            _check_portfolio_in_edge(client, admin_email, property_id)
+            _check_portfolio_in_edge(client, admin_email, property_id, contract_id, intent["reference"])
         payment_id = notice.payment_id
 
         async def payment_emails():

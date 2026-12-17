@@ -1,5 +1,12 @@
 # Historial de cambios y validación
 
+## 2026-12-16 — Navegación modular y validación de fases 1 a 7
+
+- Cambios estructurales en `app/static/index.html`, `modules.js`, `app.js` y `styles.css`. Una vista activa, navegación por rol, selector móvil y propiedades paginadas con detalle bajo demanda. Sin cambios en backend, migraciones ni despliegue.
+- Se adaptaron `scripts/check_phase5_ui.py`, `tests/integration/test_phase3_finance_http.py` y `tests/integration/test_phase6_expenses.py`. Se actualizaron los cinco documentos de continuidad.
+- `scripts/run_patch009_integration.ps1` con PHASE5_EDGE y PHASE7_EDGE activos, **123 passed en 62,12 s**, revisión `b6e12a45fc90`, PostgreSQL aislado. En Edge se comprobaron sesión y visibilidad por rol (1), propiedades, paginación, búsqueda, vista móvil de 390 px y contratos (2), saldos de obligaciones (3), aviso conciliado sintético y enlace de recibo (4), cartera y mes vacío (5), registro, PDF y anulación de gastos (6), flujo neto y descarga CSV (7). Pasaron la comprobación de sintaxis de los dos archivos JS modificados o nuevos y la revisión del diff.
+- Siguiente paso pendiente de la instalación de destino, validar integraciones externas antes del uso operativo.
+
 ## 2026-12-16 — Cierre de Fase 7
 
 - Flujo de caja por inmueble y mes en `app/routers/finance.py`. Suma pagos confirmados una sola vez y descuenta gastos vigentes. Se conservan los permisos de consulta de gastos. Sin nueva migración ni despliegue.

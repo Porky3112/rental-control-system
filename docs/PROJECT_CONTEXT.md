@@ -1,5 +1,11 @@
 # Contexto del proyecto
 
+## Navegación modular y revisión de fases 1 a 7 (16-12-2026)
+
+Después de iniciar sesión se abre Resumen. Cada módulo ocupa su propia vista. El menú se adapta al rol y en móvil se utiliza un selector. Propiedades muestra diez filas por página con búsqueda, filtro de estado y detalle desplegable. Cartera y Revisión de pagos se consultan por separado. El propietario accede a Pagos recibidos desde su propio módulo. No cambian las reglas financieras, las rutas de API ni el esquema.
+
+La suite protegida con ambos recorridos de Edge pasó 123 pruebas en 62,12 s. Validación local con datos sintéticos. Quedan fuera el uso de proveedores reales y el despliegue.
+
 ## Fase 7 — Flujo de caja por propiedad (16-12-2026)
 
 Administración y propietarios disponen de ingresos, egresos y flujo neto mensual en COP, con detalle y exportación CSV. La cartera de fase 5 agrupa por periodo de obligación y el flujo de caja por fecha de pago. Un pago atrasado puede aparecer en meses distintos en cada informe. Se reutilizan los pagos y gastos persistidos. No se modifican las reglas de conciliación ni se requieren credenciales externas para la consulta.

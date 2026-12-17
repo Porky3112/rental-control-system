@@ -1,5 +1,17 @@
 # Operación local, pruebas y datos
 
+## Validación conjunta de las siete fases
+
+Con Docker, la base de prueba aislada en revisión `b6e12a45fc90`, Playwright y Edge disponibles, ejecutar desde la raíz del proyecto en una sesión de PowerShell.
+
+```powershell
+$env:PHASE5_EDGE = '1'
+$env:PHASE7_EDGE = '1'
+.\scripts\run_patch009_integration.ps1
+```
+
+El primer recorrido usa FastAPI mediante TestClient y el segundo inicia un servidor temporal en la interfaz local. Ambos usan el PostgreSQL de prueba. La recepción bancaria y el correo se prueban con datos sintéticos. En pantallas de hasta 900 px, cambiar de sección desde el selector Módulo. En Propiedades, pulsar la fila para ver detalles, fotos y acciones disponibles.
+
 ## Fase 7 — Consultar y descargar el flujo de caja
 
 Seleccionar inmueble y mes en **Flujo de caja por propiedad**. Los filtros también controlan la lista de gastos. El botón **Actualizar** recupera pagos recientes. Registrar o anular un gasto actualiza los totales automáticamente. **Descargar CSV** guarda el informe mostrado con identificador de propiedad, periodo, movimientos y totales. El archivo usa UTF-8 con BOM, separador de punto y coma y coma decimal. Contiene datos financieros y debe conservarse en un lugar privado.

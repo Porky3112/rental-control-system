@@ -2,6 +2,8 @@
 
 ## Estado
 
+Revisión transversal del 16-12-2026 completada. Navegación modular y lista de propiedades paginada validadas en Edge junto con la suite de las siete fases. La verificación local no cubre la configuración externa de cada instalación.
+
 | Fase | Área | Estado registrado | Límite / siguiente evidencia |
 |---|---|---|---|
 | 1 | Base de aplicación, autenticación, roles y seguridad | Implementada en el código y aceptada como base | Mantener regresión de autenticación, autorización y acceso a recursos |

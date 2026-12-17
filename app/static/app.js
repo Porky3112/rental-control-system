@@ -2,6 +2,8 @@ const api = '/api';
 let token = localStorage.getItem('ca_token');
 let currentUser = null;
 let properties = [];
+let propertyPage = 1;
+const propertiesPerPage = 10;
 let owners = [];
 let editingProperty = null;
 let users = [];
@@ -106,6 +108,15 @@ function logout() {
   $('tenant-module').hidden = true;
   $('obligation-module').hidden = true;
   $('finance-review-module').hidden = true;
+  $('portfolio-module').hidden = $('owner-payments').hidden = $('property-module').hidden = true;
+  $('owner-payment-list').replaceChildren();
+  $('properties-list').replaceChildren();
+  $('property-search').value = '';
+  $('property-filter').value = 'all';
+  propertyPage = 1;
+  closePropertyEditor();
+  $('stats').replaceChildren();
+  $('content').textContent = 'Consultando información...';
   portfolioVersion++;
   $('portfolio-results').replaceChildren();
   $('portfolio-month').value = '';
@@ -143,8 +154,10 @@ $('email-delivery-filter').addEventListener('change', refreshFinanceReview);
 $('charge-concept-form').addEventListener('submit', saveChargeConcept);
 $('new-property').addEventListener('click', () => openPropertyEditor());
 $('cancel-property').addEventListener('click', closePropertyEditor);
-$('property-search').addEventListener('input', renderProperties);
-$('property-filter').addEventListener('change', renderProperties);
+$('property-search').addEventListener('input', () => renderProperties(1));
+$('property-filter').addEventListener('change', () => renderProperties(1));
+$('property-prev').addEventListener('click', () => renderProperties(propertyPage - 1));
+$('property-next').addEventListener('click', () => renderProperties(propertyPage + 1));
 $('new-user').addEventListener('click', () => openUserEditor());
 $('cancel-user').addEventListener('click', closeUserEditor);
 $('user-search').addEventListener('input', renderUsers);
@@ -174,6 +187,8 @@ async function load() {
     $('tenant-module').hidden = profile.role !== 'tenant';
     $('obligation-module').hidden = false;
     $('finance-review-module').hidden = !isAdmin();
+    $('portfolio-module').hidden = !isAdmin();
+    $('owner-payments').hidden = profile.role !== 'owner';
     $('generate-obligations').hidden = !isAdmin();
     await refreshObligations();
     if (isAdmin()) await refreshFinanceReview();
@@ -528,7 +543,7 @@ async function generateObligations() {
 async function loadOwnerPayments() {
   try {
     const payments = await request('/payments');
-    const content = $('content');
+    const content = $('owner-payment-list');
     content.replaceChildren(element('p', '', `${payments.length} pago(s) registrado(s) en tus contratos.`));
     payments.forEach(payment => {
       const row = element('p', 'property-owner', `Contrato #${payment.contract_id} · $ ${Number(payment.amount).toLocaleString('es-CO')} · ${new Date(payment.paid_at).toLocaleString('es-CO')} · ${payment.status}`);
@@ -536,7 +551,7 @@ async function loadOwnerPayments() {
       attachReceiptDownload(receipt, `/api/payments/${payment.id}/receipt`, payment.id);
       row.append(' ', receipt); content.append(row);
     });
-  } catch (error) { $('content').textContent = `Tus propiedades están disponibles. No se pudieron cargar los pagos: ${error.message}`; }
+  } catch (error) { $('owner-payment-list').textContent = `No se pudieron cargar los pagos: ${error.message}`; }
 }
 
 async function refreshChargeConcepts() {
@@ -771,7 +786,7 @@ async function refreshProperties() {
   }
 }
 
-function renderProperties() {
+function renderProperties(page = propertyPage) {
   clearPhotoUrls();
   const search = $('property-search').value.trim().toLocaleLowerCase();
   const filter = $('property-filter').value;
@@ -782,19 +797,41 @@ function renderProperties() {
   });
   const list = $('properties-list');
   list.replaceChildren();
+  const pages = Math.ceil(visible.length / propertiesPerPage);
+  propertyPage = Math.max(1, Math.min(page, pages));
+  const start = (propertyPage - 1) * propertiesPerPage;
+  $('property-pages').hidden = pages < 2;
+  $('property-prev').disabled = propertyPage === 1;
+  $('property-next').disabled = propertyPage >= pages;
+  $('property-page').textContent = `Página ${propertyPage} de ${pages}`;
+  $('property-message').textContent = visible.length
+    ? `Mostrando ${start + 1}–${Math.min(start + propertiesPerPage, visible.length)} de ${visible.length} propiedades`
+    : '';
   if (!visible.length) {
     list.append(element('p', 'empty-state', 'No hay propiedades que coincidan con el filtro.'));
     return;
   }
-  visible.forEach(property => list.append(buildPropertyCard(property)));
+  for (const property of visible.slice(start, start + propertiesPerPage)) {
+    const entry = element('details', 'property-entry');
+    entry.name = 'property-detail';
+    const summary = element('summary');
+    const name = element('strong', '', property.name);
+    summary.append(name, element('span', 'property-address', property.address),
+      element('span', property.is_active ? 'status active' : 'status inactive',
+        property.is_active ? 'Activa' : 'Inactiva'));
+    entry.append(summary);
+    entry.addEventListener('toggle', () => {
+      if (entry.open && entry.isConnected && !entry.querySelector('article')) {
+        entry.append(buildPropertyDetail(property));
+      }
+    });
+    list.append(entry);
+  }
 }
 
-function buildPropertyCard(property) {
-  const card = element('article', 'property-card');
-  const heading = element('div', 'property-heading');
-  heading.append(element('h3', '', property.name));
-  heading.append(element('span', property.is_active ? 'status active' : 'status inactive', property.is_active ? 'Activa' : 'Inactiva'));
-  card.append(heading, element('p', 'property-address', property.address));
+function buildPropertyDetail(property) {
+  const card = element('article', 'property-detail');
+  card.append(element('p', 'property-address', `#${property.id} · ${property.address}`));
   if (isAdmin()) {
     const owner = owners.find(item => item.id === property.owner_id);
     card.append(element('p', 'property-owner', `Propietario: ${owner ? owner.full_name : `ID ${property.owner_id}`}`));
@@ -835,7 +872,9 @@ async function loadPhoto(propertyId, index, image) {
   try {
     const response = await fetch(`${api}/properties/${propertyId}/photos/${index}`, { headers: { Authorization: `Bearer ${token}` } });
     if (!response.ok) throw new Error('No disponible');
-    const url = URL.createObjectURL(await response.blob()); photoObjectUrls.add(url); image.src = url;
+    const blob = await response.blob();
+    if (!image.isConnected) return;
+    const url = URL.createObjectURL(blob); photoObjectUrls.add(url); image.src = url;
   } catch (_) { image.alt = 'No fue posible cargar esta fotografía'; image.classList.add('photo-unavailable'); }
 }
 
