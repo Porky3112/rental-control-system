@@ -1,5 +1,11 @@
 # Arquitectura técnica
 
+## Fase 7 — Flujo de caja mensual
+
+`GET /api/finance/properties/{property_id}/cash-flow?year=2026&month=12` comparte el control de acceso de gastos. Administración y el propietario actual del inmueble pueden consultar sus movimientos. Los inquilinos no tienen acceso.
+
+La consulta usa `UNION ALL` para leer pagos confirmados y gastos vigentes en una sola sentencia. Cada pago cuenta una vez por su fecha efectiva, incluso si aún no se ha distribuido entre obligaciones. Se usa un intervalo desde medianoche de Bogotá hasta el inicio del siguiente mes, sin incluir ese extremo. Los gastos usan su fecha de pago. Los totales en COP se calculan con Decimal y se entregan como cadenas. El flujo neto equivale a ingresos menos egresos. La página genera el CSV con la misma respuesta consultada.
+
 ## Fase 6 — Gastos pagados
 
 La tabla `property_expenses` (revisión `b6e12a45fc90`, sucesora de `e3f4a5b6c702`) vincula cada gasto a una propiedad. El importe usa `NUMERIC(14,2)` en COP. La fecha de pago determina el mes y se compara con el día actual en Bogotá. El comprobante opcional se almacena en PostgreSQL como BYTEA con carga diferida. El listado solo consulta su existencia.

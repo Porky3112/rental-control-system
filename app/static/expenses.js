@@ -40,6 +40,7 @@
 
   async function refresh() {
     const current = ++version;
+    window.dispatchEvent(new Event('ca:cash-period'));
     list.replaceChildren();
     total.textContent = '';
     if (!property.value || !month.value) {
@@ -88,6 +89,7 @@
   }
 
   property.addEventListener('change', refresh);
+  $('cash-refresh').addEventListener('click', refresh);
   month.addEventListener('change', refresh);
   $('expense-cancel').addEventListener('click', closeEditor);
   $('expense-new').addEventListener('click', () => {

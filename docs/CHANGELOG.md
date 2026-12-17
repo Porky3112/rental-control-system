@@ -1,5 +1,12 @@
 # Historial de cambios y validación
 
+## 2026-12-16 — Cierre de Fase 7
+
+- Flujo de caja por inmueble y mes en `app/routers/finance.py`. Suma pagos confirmados una sola vez y descuenta gastos vigentes. Se conservan los permisos de consulta de gastos. Sin nueva migración ni despliegue.
+- Interfaz en `app/static/cash-flow.js`, `app/static/expenses.js`, `app/static/index.html` y `app/static/styles.css`. El CSV se genera con los datos de la pantalla. Se actualizaron los cinco documentos de continuidad.
+- Se amplió `tests/integration/test_phase6_expenses.py`. El runner protegido con `PHASE7_EDGE=1` obtuvo **123 passed en 48,02 s** en PostgreSQL aislado, revisión `b6e12a45fc90`. Se verificaron permisos, cambio de mes en Bogotá, exclusión de pagos rechazados, anulación, mes vacío y descarga CSV desde Edge. En el caso sintético, ingresos de 50.000,75 COP y egresos de 32.000,25 COP dejaron 18.000,50 COP netos. Tras anular el gasto, el neto volvió a 50.000,75 COP.
+- Última fase definida. Pendiente la preparación operativa en el entorno de destino, sin uso de buzones ni pagos reales en esta prueba.
+
 ## 2026-12-16 — Cierre de Fase 6
 
 - Gastos por propiedad con concepto, fecha de pago, importe en COP, PDF opcional, historial mensual, total vigente y anulación auditada. Administración registra y anula. El propietario actual consulta sus inmuebles y descarga comprobantes.

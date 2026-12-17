@@ -96,6 +96,17 @@ footer { text-align: center; color: #8190a2; font-size: 12px; margin: 35px 0; }
 .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; }
 .form-grid label { margin: 8px 0; }
 .form-wide { grid-column: 1 / -1; }
+#cash-stats .stat { min-width: 0; overflow-wrap: anywhere; }
+#cash-stats strong { font-size: clamp(18px, 2vw, 24px); font-variant-numeric: tabular-nums; }
+#cash-stats .stat:last-child { background: var(--pale); }
+#cash-stats .negative strong { color: #9b302c; }
+#cash-detail { overflow: auto; max-height: 22rem; margin-bottom: 1.5rem; }
+#cash-detail table { width: 100%; border-collapse: collapse; }
+#cash-detail :is(th, td) { text-align: left; padding: .75rem; border-bottom: 1px solid var(--line); }
+#cash-detail th { position: sticky; top: 0; background: var(--pale); }
+#cash-detail td:first-child { white-space: nowrap; }
+#cash-detail td:nth-child(3) { overflow-wrap: anywhere; min-width: 9rem; }
+#cash-detail :is(th, td):last-child { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 #portfolio-results { overflow-x: auto; margin-bottom: 1.5rem; }
 #portfolio-results table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 #portfolio-results :is(th,td) { text-align: right; padding: .75rem; border-bottom: 1px solid var(--line); white-space: nowrap; }

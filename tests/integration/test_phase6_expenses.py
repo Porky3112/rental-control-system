@@ -1,10 +1,13 @@
-"""Expense lifecycle against the protected database and optional real browser."""
+"""Expense lifecycle and monthly cash flow against PostgreSQL and optional Edge."""
 
 import asyncio
+import csv
 import os
 import socket
 import threading
 import time
+from datetime import datetime, timedelta, timezone
+from decimal import Decimal
 from io import BytesIO
 from uuid import uuid4
 
@@ -16,7 +19,7 @@ from sqlalchemy import delete, select
 from app.core.database import SessionLocal
 from app.core.security import hash_password
 from app.main import app
-from app.models.entities import AuditEvent, Property, PropertyExpense, Role, User
+from app.models.entities import AuditEvent, Contract, Payment, PaymentStatus, Property, PropertyExpense, Role, User
 from app.services.finance import today_in_bogota
 
 
@@ -36,11 +39,31 @@ async def seed(prefix, password):
         return result
 
 
+async def seed_cash_flow(prop, tenant_id, today):
+    start = today.replace(day=1)
+    # 05:00 UTC is the first instant of the month in Bogotá.
+    boundary = datetime(start.year, start.month, 1, 5, tzinfo=timezone.utc)
+    async with SessionLocal() as db:
+        contract = Contract(property_id=prop, tenant_id=tenant_id, rent_amount=Decimal("50000.75"),
+                            start_date=start - timedelta(days=60), end_date=today + timedelta(days=60))
+        db.add(contract)
+        await db.flush()
+        for instant, status in [(boundary, PaymentStatus.PAID),
+                                (boundary - timedelta(seconds=1), PaymentStatus.PAID),
+                                (boundary, PaymentStatus.REJECTED)]:
+            db.add(Payment(contract_id=contract.id, amount=contract.rent_amount, paid_at=instant,
+                           reference=uuid4().hex, external_id=uuid4().hex, status=status))
+        await db.commit()
+
+
 async def cleanup(prop, users):
     async with SessionLocal() as db:
         ids = [uid for uid, _ in users]
         await db.execute(delete(AuditEvent).where(AuditEvent.actor_id.in_(ids)))
         await db.execute(delete(PropertyExpense).where(PropertyExpense.property_id == prop))
+        contracts = select(Contract.id).where(Contract.property_id == prop)
+        await db.execute(delete(Payment).where(Payment.contract_id.in_(contracts)))
+        await db.execute(delete(Contract).where(Contract.property_id == prop))
         await db.execute(delete(Property).where(Property.id == prop))
         await db.execute(delete(User).where(User.id.in_(ids)))
         await db.commit()
@@ -92,6 +115,19 @@ def check_edge(prop, users, password, pdf):
                 expect(admin.locator("#expense-list")).to_contain_text("Pintura")
                 expect(admin.locator("#expense-total")).to_contain_text("32.000,25")
                 owner = login(1)
+                expect(owner.locator("#cash-stats .stat").last).to_contain_text("18.000,50")
+                expect(owner.locator("#cash-detail tbody tr")).to_have_count(2)
+                with owner.expect_download(timeout=10000) as export:
+                    owner.click("#cash-export")
+                with export.value.path().open(encoding="utf-8-sig", newline="") as stream:
+                    rows = list(csv.reader(stream, delimiter=";"))
+                assert rows[0][3] == str(prop)
+                assert rows[-2][4:] == ["50000,75", "32000,25"]
+                assert rows[-1][4] == "18000,50"
+                assert any(row[3] == "Pintura" and row[5] == "32000,25" for row in rows)
+                owner.fill("#expense-month", "2099-01")
+                expect(owner.locator("#cash-status")).to_contain_text("Sin movimientos")
+                owner.fill("#expense-month", today_in_bogota().strftime("%Y-%m"))
                 expect(owner.locator("#expense-new")).to_be_hidden()
                 expect(owner.locator("#expense-list button")).to_have_count(0)
                 with owner.expect_download(timeout=10000) as download:
@@ -101,6 +137,7 @@ def check_edge(prop, users, password, pdf):
                 admin.locator("#expense-list button").first.click()
                 expect(admin.locator("#expense-list")).to_contain_text("Registro duplicado")
                 expect(admin.locator("#expense-total")).to_contain_text("0,00")
+                expect(admin.locator("#cash-stats .stat").last).to_contain_text("50.000,75")
                 browser.close()
         finally:
             server.should_exit = True
@@ -121,7 +158,14 @@ def test_expense_lifecycle():
         admin, owner, other, tenant = map(login, users)
         path = f"/api/properties/{prop}/expenses"
         today = today_in_bogota()
+        asyncio.run(seed_cash_flow(prop, users[3][0], today))
+        cash = f"/api/finance/properties/{prop}/cash-flow"
         period = f"?year={today.year}&month={today.month}"
+        assert client.get(cash + period, headers=tenant).status_code == 403
+        assert client.get(cash + period, headers=other).status_code == 404
+        previous = today.replace(day=1) - timedelta(days=1)
+        prior = client.get(cash + f"?year={previous.year}&month={previous.month}", headers=owner).json()
+        assert prior["income"] == "50000.75" and prior["items"][0]["day"] == previous.isoformat()
         data = dict(concept="Agua", amount="120.55", paid_on=today.isoformat())
         buffer = BytesIO()
         canvas = Canvas(buffer)
@@ -138,6 +182,9 @@ def test_expense_lifecycle():
         expense_id = created.json()["id"]
         item = f"{path}/{expense_id}"
         assert client.get(path + period, headers=owner).json()["total"] == "120.55"
+        report = client.get(cash + period, headers=admin).json()
+        assert report["income"] == "50000.75" and report["expense"] == "120.55"
+        assert report["net"] == "49880.20" and len(report["items"]) == 2
         assert client.get(path + "?year=2099&month=1", headers=admin).json()["items"] == []
         assert client.get(item + "/receipt", headers=owner).content == pdf
         assert client.get(item + "/receipt", headers=other).status_code == 404
@@ -148,7 +195,8 @@ def test_expense_lifecycle():
         summary = client.get(path + period, headers=owner).json()
         assert summary["total"] == "0.00" and summary["items"][0]["void_reason"] == "Corrección"
         assert asyncio.run(audit(expense_id)) == ["expense.created", "expense.voided"]
-        if os.getenv("PHASE6_EDGE") == "1":
+        assert client.get(cash + period, headers=owner).json()["net"] == "50000.75"
+        if os.getenv("PHASE6_EDGE") == "1" or os.getenv("PHASE7_EDGE") == "1":
             check_edge(prop, users, password, pdf)
     finally:
         asyncio.run(cleanup(prop, users))

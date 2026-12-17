@@ -106,12 +106,23 @@
 
       <section id="expenses" class="panel" hidden>
         <div class="section-head">
-          <h2>Gastos por propiedad</h2>
-          <button id="expense-new" type="button" hidden>Registrar gasto</button>
+          <h2>Flujo de caja por propiedad</h2>
+          <button id="cash-refresh" class="secondary" type="button">Actualizar</button>
         </div>
         <div class="toolbar">
           <label>Propiedad<select id="expense-property"></select></label>
           <label>Mes de pago<input type="month" id="expense-month" required></label>
+        </div>
+        <div id="cash-stats" class="stats"></div>
+        <div class="section-head">
+          <h3>Movimientos en COP</h3>
+          <button id="cash-export" type="button" class="secondary" disabled>Descargar CSV</button>
+        </div>
+        <p id="cash-status" role="status"></p>
+        <div id="cash-detail" tabindex="0" aria-label="Movimientos mensuales"></div>
+        <div class="section-head">
+          <h2>Gastos por propiedad</h2>
+          <button id="expense-new" type="button" hidden>Registrar gasto</button>
         </div>
         <form id="expense-form" class="editor" hidden>
           <h3 id="expense-heading"></h3>
@@ -343,6 +354,7 @@
     <footer>Control de Alquileres · Gestión clara, información trazable</footer>
   </main>
   <script src="/static/app.js"></script>
+  <script src="/static/cash-flow.js"></script>
   <script src="/static/expenses.js"></script>
   <script src="/static/contracts.js"></script>
 </body>

@@ -1,5 +1,9 @@
 # Contexto del proyecto
 
+## Fase 7 — Flujo de caja por propiedad (16-12-2026)
+
+Administración y propietarios disponen de ingresos, egresos y flujo neto mensual en COP, con detalle y exportación CSV. La cartera de fase 5 agrupa por periodo de obligación y el flujo de caja por fecha de pago. Un pago atrasado puede aparecer en meses distintos en cada informe. Se reutilizan los pagos y gastos persistidos. No se modifican las reglas de conciliación ni se requieren credenciales externas para la consulta.
+
 ## Fase 6 — Gastos por propiedad (16-12-2026)
 
 Administración registra gastos pagados, con comprobante PDF opcional. El propietario actual consulta el historial mensual de sus propiedades y descarga los comprobantes. Las anulaciones conservan el gasto y el motivo, y se excluyen del total. Estos gastos no modifican las obligaciones del inquilino ni el cálculo de mora. Se aplicó la revisión `b6e12a45fc90` solo en PostgreSQL aislado. El siguiente bloque previsto es el flujo de caja por fecha efectiva de recaudo y pago.

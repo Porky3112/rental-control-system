@@ -1,5 +1,11 @@
 # Operación local, pruebas y datos
 
+## Fase 7 — Consultar y descargar el flujo de caja
+
+Seleccionar inmueble y mes en **Flujo de caja por propiedad**. Los filtros también controlan la lista de gastos. El botón **Actualizar** recupera pagos recientes. Registrar o anular un gasto actualiza los totales automáticamente. **Descargar CSV** guarda el informe mostrado con identificador de propiedad, periodo, movimientos y totales. El archivo usa UTF-8 con BOM, separador de punto y coma y coma decimal. Contiene datos financieros y debe conservarse en un lugar privado.
+
+Con Playwright y Edge instalados, definir `$env:PHASE7_EDGE='1'` y ejecutar `.\scripts\run_patch009_integration.ps1`. El recorrido amplía la prueba de gastos con consulta como propietario, descarga y lectura del archivo, cambio de periodo y actualización tras anular. No requiere migración adicional a `b6e12a45fc90`.
+
 ## Fase 6 — Gastos por propiedad
 
 En una base aislada con revisión anterior a `b6e12a45fc90`, aplicar `scripts/migrate_phase2_test_db.ps1` tras verificar el destino autorizado. Para incluir el recorrido de navegador, instalar Playwright para Python en el entorno virtual y contar con Edge. Ejecutar en PowerShell desde la raíz del proyecto.

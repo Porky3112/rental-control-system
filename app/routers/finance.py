@@ -5,7 +5,7 @@ from decimal import Decimal
 import os
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import func, select
+from sqlalchemy import Date, cast, func, literal, select, union_all
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
@@ -21,6 +21,7 @@ from app.models.entities import (
     PaymentIntentAllocation,
     PaymentStatus,
     Property,
+    PropertyExpense,
     Role,
     User,
     OutboundEmail,
@@ -33,7 +34,9 @@ from app.schemas import (
     PaymentIntentConfirm,
     PaymentIntentCreate,
 )
+from app.routers.expenses import accessible_property
 from app.services.finance import (
+    BOGOTA,
     confirm_payment_intent,
     create_payment_intent,
     local_day,
@@ -45,6 +48,48 @@ from app.services.finance import (
 
 router = APIRouter(prefix="/api/finance", tags=["Finanzas"])
 admin = require_roles(Role.SUPER_ADMIN, Role.ADMIN)
+
+
+@router.get("/properties/{property_id}/cash-flow")
+async def cash_flow(
+    year: int = Query(ge=1900, le=9998),
+    month: int = Query(ge=1, le=12),
+    prop: Property = Depends(accessible_property),
+    db: AsyncSession = Depends(get_db),
+):
+    """One row per confirmed payment or non-voided expense, by local cash date."""
+    start = datetime(year, month, 1, tzinfo=BOGOTA)
+    end = datetime(year + (month == 12), month % 12 + 1, 1, tzinfo=BOGOTA)
+    # A payment can settle multiple obligations. Joining allocations would duplicate it.
+    receipts = select(
+        cast(func.timezone(BOGOTA.key, Payment.paid_at), Date).label("day"),
+        literal("income").label("kind"), Payment.id.label("id"),
+        literal("Pago de alquiler").label("concept"), Payment.amount.label("amount"),
+    ).join(Contract, Contract.id == Payment.contract_id).where(
+        Contract.property_id == prop.id, Payment.status == PaymentStatus.PAID,
+        Payment.paid_at >= start, Payment.paid_at < end,
+    )
+    expenses = select(
+        PropertyExpense.paid_on, literal("expense"), PropertyExpense.id,
+        PropertyExpense.concept, PropertyExpense.amount,
+    ).where(
+        PropertyExpense.property_id == prop.id, PropertyExpense.void_reason.is_(None),
+        PropertyExpense.paid_on >= start.date(), PropertyExpense.paid_on < end.date(),
+    )
+    movements = union_all(receipts, expenses).subquery()
+    rows = await db.execute(select(movements).order_by(
+        movements.c.day.desc(), movements.c.kind, movements.c.id.desc()
+    ))
+    totals = {"income": Decimal("0.00"), "expense": Decimal("0.00")}
+    items = []
+    for row in rows.mappings():
+        totals[row["kind"]] += row["amount"]
+        items.append({**row, "amount": str(row["amount"])})
+    return {
+        "property_id": prop.id, "property_name": prop.name, "period": start.strftime("%Y-%m"),
+        "income": str(totals["income"]), "expense": str(totals["expense"]),
+        "net": str(totals["income"] - totals["expense"]), "items": items,
+    }
 
 
 @router.get("/monthly-summary")

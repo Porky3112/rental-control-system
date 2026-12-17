@@ -10,7 +10,9 @@
 | 4 | Recepción bancaria, conciliación y comprobantes | Cerrada funcionalmente y validada con integraciones simuladas en DB aislada | Configurar SMTP/IMAP por instalación antes de uso operativo; sin validación externa en esta fase |
 | 5 | Cartera mensual por propiedad | Cerrada | 122 pruebas aprobadas con PostgreSQL aislado y Edge |
 | 6 | Gastos por propiedad | Implementada y validada | Alta, consulta mensual, comprobante, permisos, anulación y auditoría con PostgreSQL y Edge |
-| 7 | Flujo de caja por propiedad | Propuesta | Cruzar pagos por fecha de recaudo con egresos y ofrecer exportación |
+| 7 | Flujo de caja por propiedad | Cerrada | Consulta mensual, permisos, totales y CSV validados en PostgreSQL y Edge |
+
+La fase 7 es el último bloque funcional definido. Queda pendiente la configuración operativa de cada instalación y la validación de sus proveedores externos antes de operar con datos reales.
 
 ## Fase 4 — Recepción automatizada de pagos (cerrada)
 
