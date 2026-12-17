@@ -816,3 +816,121 @@ def test_channel_to_registered_receipt(monkeypatch, tmp_path):
     finally:
         _run(cleanup_channel())
         _run(_cleanup(cid, obligations, user_ids, prop, fingerprints, prefix))
+
+def test_collection_calendar_and_new_obligation_terms(monkeypatch):
+    from datetime import date
+    from app.models.entities import AlertRule
+    from app.services.collection import collect
+    from app.services.finance import obligation_balance
+
+    prefix = "calendar-" + uuid4().hex
+    client = TestClient(app)
+    admin_email, _, tenant_email, _, cid, ids, user_ids, prop = _run(_seed(prefix))
+    admin, tenant = _login(client, admin_email), _login(client, tenant_email)
+
+    async def prepare():
+        async with SessionLocal() as db:
+            c = await db.get(Contract, cid)
+            c.start_date, c.end_date, c.payment_day = date(2032, 1, 1), date(2032, 12, 31), 5
+            for oid in ids:
+                row = await db.get(MonthlyObligation, oid)
+                row.fee_rate = Decimal("0")
+            await db.commit()
+
+    async def cycle(day):
+        async with SessionLocal() as db:
+            await collect(db, day, contract_id=cid)
+            return list(await db.scalars(select(OutboundEmail).where(
+                OutboundEmail.dedupe_key.like(f"collection:{cid}:%")).order_by(OutboundEmail.id)))
+
+    async def check_terms():
+        async with SessionLocal() as db:
+            row = await db.scalar(select(MonthlyObligation).where(
+                MonthlyObligation.contract_id == cid, MonthlyObligation.period_year == 2032,
+                MonthlyObligation.period_month == 1))
+            assert row.fee_grace_days == 2 and row.fee_rate == Decimal("0.10")
+            for day, fee in [(7, 0), (8, 1), (9, 2)]:
+                balance = await obligation_balance(db, row, as_of=date(2032, 1, day))
+                assert balance["late_fee_accrued"] == fee
+
+    async def settle_before_dispatch(email_id):
+        from app.services.collection import notice_is_current
+        async with SessionLocal() as db:
+            mail = await db.get(OutboundEmail, email_id)
+            assert await notice_is_current(db, mail)
+            obligation = await db.scalar(select(MonthlyObligation).where(
+                MonthlyObligation.contract_id == cid, MonthlyObligation.period_year == 2032,
+                MonthlyObligation.period_month == 1))
+            payment = Payment(contract_id=cid, amount=Decimal("1003.00"), reference=prefix,
+                              external_id=prefix, paid_at=datetime(2032, 1, 10, 15, tzinfo=timezone.utc))
+            db.add(payment)
+            await db.flush()
+            db.add(PaymentAllocation(payment_id=payment.id, obligation_id=obligation.id,
+                                     amount=payment.amount, principal_amount=Decimal("1000.00"),
+                                     late_fee_amount=Decimal("3.00")))
+            await db.flush()
+            assert not await notice_is_current(db, mail)
+            await db.commit()
+
+    async def cleanup():
+        async with SessionLocal() as db:
+            await db.execute(delete(AlertRule).where(AlertRule.name == prefix))
+            all_ids = list(await db.scalars(select(MonthlyObligation.id).where(MonthlyObligation.contract_id == cid)))
+            await db.execute(delete(AuditEvent).where(AuditEvent.entity_type == "monthly_obligation",
+                                                      AuditEvent.entity_id.in_([str(i) for i in all_ids])))
+            await db.commit()
+        await _cleanup(cid, all_ids, user_ids, prop, [], prefix)
+
+    try:
+        _run(prepare())
+        rule = {"name": prefix, "days_offset": -3, "channels": ["email"]}
+        assert client.post("/api/alert-rules", headers=tenant, json=rule).status_code == 403
+        if os.getenv("COLLECTION_EDGE") == "1":
+            from playwright.sync_api import expect, sync_playwright
+            with sync_playwright() as pw:
+                browser = pw.chromium.launch(channel="msedge")
+                page = _browser_login(browser, client, admin_email)
+                page.click('[aria-controls="reminders-module"]')
+                page.click("#rule-new")
+                page.fill("#rule-form [name=name]", prefix)
+                page.fill("#rule-form [name=days]", "3")
+                page.click("#rule-form [type=submit]")
+                expect(page.locator("#rules article").filter(has_text=prefix)).to_contain_text("3 días antes")
+                page.click('[aria-controls="contract-module"]')
+                card = page.locator("#contracts-list article").filter(has_text=prefix).first
+                card.get_by_text("Editar", exact=True).click()
+                page.fill("#contract-grace", "2")
+                expect(page.locator("#fee-preview")).to_contain_text("día 3")
+                page.click("#contract-form [type=submit]")
+                expect(page.locator("#contract-editor")).to_be_hidden()
+                expect(card).to_contain_text("Gracia efectiva: 2")
+                page.click('[aria-controls="obligation-module"]')
+                expect(page.locator("#obligations-list form").filter(has_text=prefix)).to_contain_text("Saldo acumulado")
+                browser.close()
+        else:
+            assert client.post("/api/alert-rules", headers=admin, json=rule).status_code == 200
+            assert client.put(f"/api/contracts/{cid}", headers=admin, json={"grace_days": 2}).status_code == 200
+        rules = client.get("/api/alert-rules", headers=admin).json()
+        rid = next(row["id"] for row in rules if row["name"] == prefix)
+        assert not _run(cycle(date(2032, 1, 1)))
+        for _ in range(2):
+            queued = _run(cycle(date(2032, 1, 2)))
+            assert len(queued) == 1 and queued[0].recipient == f"{prefix}.tenant-reports@example.com"
+            assert "2500.00 COP" in queued[0].body
+        assert client.put(f"/api/alert-rules/{rid}", headers=admin, json={
+            **rule, "on_fee_start": True, "days_offset": 0, "repeat_every_days": 2}).status_code == 200
+        assert len(_run(cycle(date(2032, 1, 7)))) == 1
+        assert len(_run(cycle(date(2032, 1, 8)))) == 2
+        queued = _run(cycle(date(2032, 1, 10)))
+        assert len(queued) == 3
+        monkeypatch.setattr("app.services.collection.today_in_bogota", lambda: date(2032, 1, 10))
+        _run(settle_before_dispatch(queued[-1].id))
+        assert len(_run(cycle(date(2032, 1, 12)))) == 3
+        assert client.put(f"/api/contracts/{cid}", headers=admin, json={"late_fee_enabled": False}).status_code == 200
+        _run(check_terms())
+        _run(cycle(date(2032, 2, 5)))
+        rows = client.get("/api/finance/obligations", headers=tenant).json()
+        feb = next(row for row in rows if row["year"] == 2032 and row["month"] == 2)
+        assert Decimal(feb["fee_rate"]) == 0
+    finally:
+        _run(cleanup())

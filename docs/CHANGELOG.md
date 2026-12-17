@@ -1,5 +1,12 @@
 # Historial de cambios y validación
 
+## 2026-12-17 — Avisos generales, mora y saldos acumulados
+
+- Reglas generales de correo, emisión mensual programada con reglas activas y SMTP, comprobación de saldo antes de entregar y condiciones de mora por obligación nueva. Migración d73be621ac09 solo en PostgreSQL aislado. Sin despliegue ni correo real.
+- Cambios en app/models/entities.py, app/schemas.py, app/routers/{admin,contracts,finance,obligations}.py, app/services/{collection,contract_documents,email_notifications,finance,scheduler}.py, app/static/{app.js,contracts.js,index.html,modules.js,reminders.js}, migración, tests/integration/test_phase3_finance_http.py y cinco documentos.
+- Prueba dirigida con Edge, 1 passed y 124 deselected en 13,30 s. La primera suite detectó una carrera al reabrir una propiedad, 124 passed y 1 failed. El editor espera ahora a que recargue la lista y evita el doble envío. Suite protegida final con los cuatro recorridos Edge activos, **125 passed en 87,17 s**. Se verificaron anticipo, repetición, deduplicación, gracia efectiva, condiciones históricas, acumulación y supresión de aviso tras pago.
+- Demo actualizada con dos inmuebles de ejemplo y dos reglas pausadas. Pendiente validar con SMTP e IMAP de la instalación de destino.
+
 ## 2026-12-17 — Pago sin confirmar
 
 Cambios en app/services/finance.py, app/routers/finance.py, app/static/payment-channels.js, tests/integration/test_phase3_finance_http.py y los cinco documentos. Se alinearon los remitentes de prueba tras detectar un aviso no autorizado. Runner protegido con CHANNELS_EDGE, 1 passed, 123 deselected en 20,26 s. Importe incorrecto y descarte sin abono, dos reportes en cola, confirmación posterior única con PDF. PostgreSQL f70e610a9c25, correo simulado. Sin despliegue. Sigue la automatización de mora y avisos.

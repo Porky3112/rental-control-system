@@ -10,6 +10,7 @@
     ['channels-module', 'Medios de pago'],
     ['contract-module', 'Contratos'],
     ['obligation-module', 'Obligaciones'],
+    ['reminders-module', 'Avisos de cobro'],
     ['portfolio-module', 'Cartera'],
     ['finance-review-module', 'Revisión de pagos'],
     ['owner-payments', 'Pagos recibidos'],

@@ -1,5 +1,11 @@
 # Arquitectura técnica
 
+## Automatización de cobros
+
+`d73be621ac09` guarda en `monthly_obligations` la tasa y la gracia de cada emisión. La migración toma la tasa efectiva previa y gracia cero para las obligaciones existentes. No reescribe PDF ni modifica sus importes. Los contratos previos conservan su criterio hasta actualizar expresamente la gracia. Al desactivar recargos la tasa de las nuevas obligaciones es cero.
+
+`/api/alert-rules` permite consultar y crear reglas de correo y PUT por ID permite editar y pausar. `app/services/collection.py` usa la generación mensual idempotente. Prepara el mes actual y anticipa los siguientes solo hasta el horizonte del aviso más temprano. Calcula saldos al día, omite contratos con pagos sin asignar y consolida recordatorios por contrato y fecha local. El aviso de emisión y el recibo de pago son mensajes separados. Antes de despachar recordatorios se comprueba de nuevo el saldo y la regla. Los reportes de conciliación que ya no aplican se cancelan.
+
 `notify_unconfirmed` vincula avisos autenticados a una referencia pendiente y contrato coincidente. Encola correo sin adjunto para el inquilino verificado por aviso y estado. La API de referencias devuelve `review_status` sin exponer mensajes ni motivos internos.
 
 La columna JSON opcional `properties.features` conserva las características. El inquilino se consulta según el contrato activo dentro de las propiedades autorizadas, sin duplicar datos personales.
@@ -89,7 +95,7 @@ El administrador solicita año y mes; se crean filas de obligación únicas por 
 ## Flujo financiero (en validación)
 
 - El inquilino reserva abonos por obligación con una referencia única; las reservas reducen temporalmente el disponible.
-- La mora es porcentaje diario simple sobre capital pendiente desde el día calendario posterior al vencimiento. No usa `grace_days` ni capitaliza mora.
+- La mora diaria simple se aplica al capital pendiente después de la gracia efectiva de cada obligación, sin capitalizar intereses.
 - Los pagos confirmados registran el desglose de capital/mora y aplican capital primero conforme a los términos expresos del contrato.
 - Los avisos IMAP solo se auto-confirman con remitente permitido y coincidencia exacta de contrato, referencia e importe. La revisión manual también exige referencia presente y exacta. Los demás quedan en revisión administrativa sin persistir el cuerpo ni el asunto del correo.
 - Los pagos históricos sin asignación quedan disponibles para conciliación por administradores. Migración `c1f3e5a7d902` y validación HTTP contra PostgreSQL aislado completadas; suite 115/115.

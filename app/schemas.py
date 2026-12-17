@@ -221,10 +221,19 @@ class ChannelCreate(BaseModel):
 
 
 class AlertRuleCreate(BaseModel):
+    on_fee_start: bool = False
+    active: bool = True
     name: str = Field(min_length=2, max_length=120)
     days_offset: int = Field(ge=-90, le=365)
     repeat_every_days: int = Field(default=0, ge=0, le=365)
-    channels: list[str] = Field(default_factory=lambda: ["in_app"], min_length=1)
+    channels: list[str] = Field(default_factory=lambda: ["email"], min_length=1)
+
+    @field_validator("channels")
+    @classmethod
+    def validate_channels(cls, value):
+        if value not in (["email"], ["in_app"]):
+            raise ValueError("Tipo de aviso no válido")
+        return value
 
 
 class ChargeConceptCreate(BaseModel):

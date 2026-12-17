@@ -60,14 +60,16 @@ async def obligation_balance(
 ) -> dict:
     """Calculate simple daily late fee and remaining balance for one obligation."""
     as_of = as_of or today_in_bogota()
-    contract = await db.get(Contract, obligation.contract_id)
     principal = Decimal(obligation.amount)
     accrued_fee = Decimal("0")
     fee_paid = Decimal("0")
     paid = Decimal("0")
-    rate = Decimal("0")
-    if contract and contract.late_fee_enabled and contract.late_fee_daily_rate:
-        rate = Decimal(contract.late_fee_daily_rate) / PERCENT
+    daily = getattr(obligation, "fee_rate", None)
+    if daily is None:
+        contract = await db.get(Contract, obligation.contract_id)
+        daily = contract.late_fee_daily_rate if contract and contract.late_fee_enabled else 0
+    rate = Decimal(daily or 0) / PERCENT
+    grace = getattr(obligation, "fee_grace_days", 0) or 0
 
     rows = (
         await db.execute(
@@ -81,7 +83,7 @@ async def obligation_balance(
         )
     ).all()
 
-    cursor = obligation.due_date + timedelta(days=1)
+    cursor = obligation.due_date + timedelta(days=grace + 1)
     for allocation, paid_at in rows:
         payment_day = local_day(paid_at)
         if payment_day > as_of:
@@ -122,6 +124,9 @@ async def obligation_balance(
         "reserved_amount": reserved,
         "available_to_pay": money(max(Decimal("0"), total_outstanding - reserved)),
         "late_days": max(0, (as_of - obligation.due_date).days),
+        "fee_days": max(0, (as_of - obligation.due_date).days - grace) if rate else 0,
+        "fee_rate": str(daily or 0),
+        "fee_grace_days": grace,
     }
 
 

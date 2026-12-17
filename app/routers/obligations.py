@@ -12,6 +12,7 @@ from app.dependencies import current_user, require_roles
 from app.models.entities import AuditEvent, Contract, ContractCharge, MonthlyObligation, Property, Role, User, ChargeConcept
 from app.schemas import ObligationGenerate
 from app.services.email_notifications import enqueue_obligation_notice
+from app.services.finance import obligation_balance, today_in_bogota
 
 
 router = APIRouter(prefix="/api", tags=["Obligaciones"])
@@ -29,9 +30,21 @@ async def generate_monthly_obligations(
     db: AsyncSession = Depends(get_db),
     actor: User = Depends(admin),
 ):
+    return await generate_period(db, request.year, request.month, actor.id)
+
+
+async def generate_period(db, year, month, actor_id=None, *, through=None, contract_id=None):
+    request = ObligationGenerate(year=year, month=month)
     period_start = date(request.year, request.month, 1)
     period_end = date(request.year, request.month, calendar.monthrange(request.year, request.month)[1])
-    contracts = (await db.scalars(select(Contract).where(Contract.start_date <= period_end, Contract.end_date >= period_start))).all()
+    query = select(Contract).where(Contract.start_date <= period_end, Contract.end_date >= period_start)
+    if through is not None:
+        query = query.where(Contract.active.is_(True))
+    if contract_id is not None:
+        query = query.where(Contract.id == contract_id)
+    existing = select(MonthlyObligation.contract_id).where(
+        MonthlyObligation.period_year == year, MonthlyObligation.period_month == month)
+    contracts = (await db.scalars(query.where(Contract.id.not_in(existing)).with_for_update())).all()
     generated = 0
 
     for contract in contracts:
@@ -39,6 +52,9 @@ async def generate_monthly_obligations(
         active_start = max(contract.start_date, period_start)
         active_end = min(effective_end, period_end)
         if active_start > active_end:
+            continue
+        due_date = max(active_start, min(active_end, date(year, month, contract.payment_day)))
+        if through is not None and due_date > through:
             continue
 
         charges = (await db.execute(
@@ -66,8 +82,6 @@ async def generate_monthly_obligations(
                 details.append({"type": "contract_charge", "charge_id": charge.id, "concept_id": charge.concept_id, "description": concept_name, "amount": str(amount), "charge_date": charge.charge_date.isoformat()})
                 total += amount
 
-        due_date = date(request.year, request.month, contract.payment_day)
-        due_date = max(active_start, min(active_end, due_date))
         inserted = await db.scalar(
             pg_insert(MonthlyObligation)
             .values(
@@ -76,6 +90,8 @@ async def generate_monthly_obligations(
                 period_month=request.month,
                 due_date=due_date,
                 amount=_money(total),
+                fee_rate=(contract.late_fee_daily_rate or 0) if contract.late_fee_enabled else 0,
+                fee_grace_days=contract.grace_days if contract.apply_grace and contract.late_fee_enabled else 0,
                 details=details,
             )
             .on_conflict_do_nothing(constraint="uq_monthly_obligation_contract_period")
@@ -85,13 +101,21 @@ async def generate_monthly_obligations(
             generated += 1
             prop = await db.get(Property, contract.property_id)
             if prop is not None:
+                previous = await db.scalars(select(MonthlyObligation).where(
+                    MonthlyObligation.contract_id == contract.id, MonthlyObligation.due_date < period_start
+                ))
+                carried = Decimal("0.00")
+                for old in previous:
+                    balance = await obligation_balance(db, old, as_of=today_in_bogota(), include_reservations=False)
+                    carried += balance["total_outstanding"]
                 await enqueue_obligation_notice(
                     db, contract=contract, prop=prop, obligation_id=inserted,
                     year=request.year, month=request.month,
                     due_date=due_date.isoformat(), amount=str(_money(total)),
+                    carried=carried,
                 )
             db.add(AuditEvent(
-                actor_id=actor.id,
+                actor_id=actor_id,
                 entity_type="monthly_obligation",
                 entity_id=str(inserted),
                 action="monthly_obligation.generated",

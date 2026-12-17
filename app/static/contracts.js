@@ -94,6 +94,9 @@
     head.append(node('h3', '', `Contrato #${c.id} · ${propertyName(c.property_id)}`));
     head.append(node('span', c.active ? 'status active' : 'status inactive', c.active ? 'Activo' : 'Terminado'));
     card.append(head);
+    card.append(node('p', 'property-owner', c.late_fee_enabled
+      ? `Mora diaria: ${c.late_fee_daily_rate ?? 'pendiente de definir'} % · Gracia efectiva: ${c.apply_grace ? c.grace_days : 0} días`
+      : 'Acumula saldos sin recargo'));
     if (admin()) card.append(node('p', 'property-owner', `Inquilino: ${tenantName(c.tenant_id)}`));
     card.append(node('p', 'property-owner', `Vigencia: ${c.start_date} a ${c.end_date}`));
     card.append(node('p', 'property-owner', `Canon mensual: $ ${Number(c.rent_amount).toLocaleString('es-CO')} · Pago: día ${c.payment_day} · Mes parcial: ${c.proration_mode === 'by_days' ? 'prorrateo por días' : 'mes completo'}`));
@@ -192,7 +195,7 @@
       $c('contract-rent').value = contract.rent_amount;
       $c('contract-payment-day').value = contract.payment_day;
       $c('contract-proration-mode').value = contract.proration_mode || 'full_month';
-      $c('contract-grace').value = contract.grace_days;
+      $c('contract-grace').value = contract.apply_grace ? contract.grace_days : 0;
       $c('contract-late-enabled').value = String(contract.late_fee_enabled);
       $c('contract-late-daily-rate').value = contract.late_fee_daily_rate ?? 0;
       $c('contract-allocation-order').value = contract.payment_allocation_order || '';
@@ -205,6 +208,7 @@
       $c('contract-allocation-order').value = 'principal_first';
       $c('contract-proration-mode').value = 'full_month';
     }
+    feePreview();
     $c('contract-editor').hidden = false;
     $c('contract-editor').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
@@ -366,6 +370,18 @@
     } catch (error) { content.textContent = error.message; }
   }
 
+  function feePreview() {
+    const enabled = $c('contract-late-enabled').value === 'true';
+    const grace = $c('contract-grace');
+    const rate = $c('contract-late-daily-rate');
+    grace.disabled = rate.disabled = !enabled;
+    rate.min = enabled ? '0.00001' : '0';
+    $c('fee-preview').textContent = enabled
+      ? `El recargo inicia el día ${Number(grace.value) + 1} después del vencimiento. Se calcula sobre el capital pendiente sin capitalizar intereses.`
+      : 'Cada mes conserva su saldo pendiente y se suma al siguiente sin intereses.';
+  }
+  $c('contract-late-enabled').addEventListener('change', feePreview);
+  $c('contract-grace').addEventListener('input', feePreview);
   $c('new-contract').addEventListener('click', () => openEditor());
   $c('cancel-contract').addEventListener('click', closeEditor);
   $c('contract-form').addEventListener('submit', saveContract);

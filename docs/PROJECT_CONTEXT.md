@@ -1,5 +1,9 @@
 # Contexto del proyecto
 
+## Cobro automatizado (17-12-2026)
+
+Las reglas de correo son generales para todos los contratos activos. La mora es contractual y solo cambia para obligaciones nuevas. Las condiciones anteriores quedan congeladas por obligación. El saldo acumulado suma periodos pendientes sin crear otra deuda por el arrastre. Esta decisión sustituye la descripción histórica que ignoraba la gracia.
+
 ## Pagos sin confirmar (17-12-2026)
 
 El inquilino puede distinguir en Pagar una referencia pendiente de un aviso en revisión o descartado. Ninguno acredita fondos. Un aviso válido posterior puede confirmar la referencia.

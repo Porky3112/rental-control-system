@@ -294,14 +294,14 @@ async def delete_property_photo(
 @router.get("/contracts")
 async def list_contracts(db:AsyncSession=Depends(get_db),user:User=Depends(current_user)):
     rows=(await db.scalars(contract_visibility_statement(user))).all()
-    return [{"id":c.id,"property_id":c.property_id,"tenant_id":c.tenant_id,"start_date":c.start_date.isoformat(),"end_date":c.end_date.isoformat(),"rent_amount":str(c.rent_amount),"payment_day":c.payment_day,"proration_mode":c.proration_mode,"grace_days":c.grace_days,"late_fee_enabled":c.late_fee_enabled,"late_fee_type":c.late_fee_type,"late_fee_value":str(c.late_fee_value),"late_fee_daily_rate":str(c.late_fee_daily_rate) if c.late_fee_daily_rate is not None else None,"payment_allocation_order":c.payment_allocation_order,"active":c.active,"document_available":bool(c.document_path)} for c in rows]
+    return [{"id":c.id,"property_id":c.property_id,"tenant_id":c.tenant_id,"start_date":c.start_date.isoformat(),"end_date":c.end_date.isoformat(),"rent_amount":str(c.rent_amount),"payment_day":c.payment_day,"proration_mode":c.proration_mode,"apply_grace":c.apply_grace,"grace_days":c.grace_days,"late_fee_enabled":c.late_fee_enabled,"late_fee_type":c.late_fee_type,"late_fee_value":str(c.late_fee_value),"late_fee_daily_rate":str(c.late_fee_daily_rate) if c.late_fee_daily_rate is not None else None,"payment_allocation_order":c.payment_allocation_order,"active":c.active,"document_available":bool(c.document_path)} for c in rows]
 
 @router.get("/contracts/{contract_id}")
 async def get_contract(contract_id:int,db:AsyncSession=Depends(get_db),user:User=Depends(current_user)):
     statement=contract_visibility_statement(user).where(Contract.id==contract_id)
     contract=await db.scalar(statement)
     if contract is None: raise HTTPException(404,"Contrato no encontrado")
-    return {"id":contract.id,"property_id":contract.property_id,"tenant_id":contract.tenant_id,"start_date":contract.start_date.isoformat(),"end_date":contract.end_date.isoformat(),"rent_amount":str(contract.rent_amount),"payment_day":contract.payment_day,"proration_mode":contract.proration_mode,"grace_days":contract.grace_days,"late_fee_enabled":contract.late_fee_enabled,"late_fee_type":contract.late_fee_type,"late_fee_value":str(contract.late_fee_value),"late_fee_daily_rate":str(contract.late_fee_daily_rate) if contract.late_fee_daily_rate is not None else None,"payment_allocation_order":contract.payment_allocation_order,"active":contract.active,"document_available":bool(contract.document_path),"document_generated_at":contract.document_generated_at.isoformat() if contract.document_generated_at else None}
+    return {"id":contract.id,"property_id":contract.property_id,"tenant_id":contract.tenant_id,"start_date":contract.start_date.isoformat(),"end_date":contract.end_date.isoformat(),"rent_amount":str(contract.rent_amount),"payment_day":contract.payment_day,"proration_mode":contract.proration_mode,"apply_grace":contract.apply_grace,"grace_days":contract.grace_days,"late_fee_enabled":contract.late_fee_enabled,"late_fee_type":contract.late_fee_type,"late_fee_value":str(contract.late_fee_value),"late_fee_daily_rate":str(contract.late_fee_daily_rate) if contract.late_fee_daily_rate is not None else None,"payment_allocation_order":contract.payment_allocation_order,"active":contract.active,"document_available":bool(contract.document_path),"document_generated_at":contract.document_generated_at.isoformat() if contract.document_generated_at else None}
 
 @router.post("/contracts")
 async def create_contract(data:ContractCreate,db:AsyncSession=Depends(get_db),actor:User=Depends(admin)):
@@ -450,8 +450,36 @@ async def channels(include_inactive: bool = False, db: AsyncSession = Depends(ge
              "active": row.active, "image_path": row.image_path} for row in await db.scalars(query)]
 
 @router.post("/alert-rules")
-async def create_alert_rule(data:AlertRuleCreate,db:AsyncSession=Depends(get_db),_:User=Depends(admin)):
-    obj=AlertRule(**data.model_dump()); db.add(obj); await db.commit(); return {"ok":True}
+async def create_alert_rule(data: AlertRuleCreate, db: AsyncSession = Depends(get_db), actor: User = Depends(admin)):
+    return await save_rule(db, AlertRule(), data, actor)
+
+
+@router.get("/alert-rules")
+async def list_rules(db: AsyncSession = Depends(get_db), _: User = Depends(admin)):
+    return [rule for rule in await db.scalars(select(AlertRule).order_by(AlertRule.id))
+            if "email" in rule.channels]
+
+
+@router.put("/alert-rules/{rule_id}")
+async def edit_rule(rule_id: int, data: AlertRuleCreate, db: AsyncSession = Depends(get_db),
+                    actor: User = Depends(admin)):
+    rule = await db.get(AlertRule, rule_id)
+    if not rule:
+        raise HTTPException(404, "Regla no encontrada")
+    return await save_rule(db, rule, data, actor)
+
+
+async def save_rule(db, rule, data, actor):
+    action = "alert_rule.updated" if rule.id else "alert_rule.created"
+    for key, value in data.model_dump().items():
+        setattr(rule, key, value)
+    db.add(rule)
+    await db.flush()
+    rule_id = rule.id
+    db.add(AuditEvent(actor_id=actor.id, entity_type="alert_rule", entity_id=str(rule_id),
+                      action=action, details=data.model_dump()))
+    await db.commit()
+    return {"ok": True, "id": rule_id}
 
 @router.get("/charge-concepts")
 async def list_charge_concepts(db:AsyncSession=Depends(get_db),_:User=Depends(admin)):

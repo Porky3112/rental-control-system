@@ -39,6 +39,7 @@ def _contract_snapshot(contract: Contract) -> dict:
         "payment_day": contract.payment_day,
         "proration_mode": contract.proration_mode,
         "grace_days": contract.grace_days,
+        "apply_grace": getattr(contract, "apply_grace", False),
         "late_fee_enabled": contract.late_fee_enabled,
         "late_fee_type": contract.late_fee_type,
         "late_fee_value": str(contract.late_fee_value),
@@ -81,6 +82,10 @@ async def update_contract(
         raise HTTPException(409, "No se puede modificar un contrato terminado")
 
     updates = data.model_dump(exclude_unset=True)
+    if "grace_days" in updates:
+        if updates["grace_days"] is None:
+            raise HTTPException(422, "Indica los días de gracia")
+        updates["apply_grace"] = True
     start_date = updates.get("start_date", contract.start_date)
     end_date = updates.get("end_date", contract.end_date)
     late_fee_enabled = updates.get("late_fee_enabled", contract.late_fee_enabled)

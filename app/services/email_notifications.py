@@ -2,6 +2,7 @@
 
 import asyncio
 import hashlib
+from decimal import Decimal
 import smtplib
 import ssl
 from datetime import datetime, timedelta, timezone
@@ -178,12 +179,16 @@ async def enqueue_obligation_notice(
     month: int,
     due_date: str,
     amount: str,
+    carried: Decimal = Decimal("0.00"),
 ) -> None:
     tenant = await db.get(User, contract.tenant_id)
     owner = await db.get(User, prop.owner_id)
     body = (
         f"Se generó la obligación de {month:02d}/{year} para {prop.name}.\n"
-        f"Valor: $ {amount}\nFecha límite: {due_date}."
+        f"Valor: $ {amount}\nFecha límite: {due_date}.\n"
+        f"Saldo anterior al emitir este aviso: $ {carried}.\n"
+        f"Total pendiente incluido este periodo: $ {Decimal(amount) + carried}. "
+        "Consulta el saldo actualizado en Obligaciones antes de pagar."
     )
     for user in (tenant, owner):
         await enqueue_user_email(
@@ -305,6 +310,13 @@ async def dispatch_pending_emails(db_factory) -> int:
             if row is None or row.status != "sending":
                 continue
             try:
+                if row.dedupe_key.startswith(("collection:", "unconfirmed:")):
+                    from app.services.collection import notice_is_current
+                    if not await notice_is_current(db, row):
+                        row.status = "cancelled"
+                        row.locked_at = None
+                        await db.commit()
+                        continue
                 await asyncio.to_thread(_deliver, row)
             except Exception as exc:
                 row.last_error = type(exc).__name__

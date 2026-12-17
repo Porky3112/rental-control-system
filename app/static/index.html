@@ -109,6 +109,29 @@
         <div id="channel-list" class="user-list"></div>
       </section>
 
+      <section id="reminders-module" class="panel" hidden>
+        <div class="section-head"><h2>Avisos de cobro</h2><button id="rule-new" type="button">Nuevo aviso</button></div>
+        <p>Las reglas se aplican a todos los contratos activos. Solo se avisa al inquilino con correo verificado si queda saldo. Las coincidencias del mismo contrato se agrupan en un correo diario.</p>
+        <p>Con correo configurado y una regla activa, el sistema genera las obligaciones del mes y anticipa las necesarias para avisar antes del vencimiento. La mora se configura por separado en Contratos → Editar.</p>
+        <p id="reminder-health" class="message"></p>
+        <form id="rule-form" class="editor" hidden>
+          <label>Nombre del aviso<input name="name" required minlength="2" maxlength="120" placeholder="Ej. Recordatorio de vencimiento"></label>
+          <label>Cuándo enviar<select name="when">
+            <option value="before">Antes del vencimiento</option>
+            <option value="due">El día del vencimiento</option>
+            <option value="after">Después del vencimiento</option>
+            <option value="fee">El primer día con recargo, después de la gracia</option>
+          </select></label>
+          <label id="rule-days">Días<input name="days" type="number" required min="1" max="90" value="5"></label>
+          <label>Repetir cada cuántos días (0 para enviar una sola vez)<input name="repeat" required type="number" min="0" max="365" value="0"></label>
+          <label class="channel-active"><input name="active" type="checkbox" checked> Activar para todos los contratos</label>
+          <button type="submit">Guardar aviso</button>
+          <button type="button" class="secondary" id="rule-cancel">Cancelar</button>
+        </form>
+        <p id="rule-status" role="status"></p>
+        <div id="rules" class="user-list"></div>
+      </section>
+
       <section id="obligation-module" class="panel" hidden>
         <div class="section-head"><h2>Obligaciones mensuales</h2><button id="generate-obligations" type="button" hidden>Generar obligaciones del mes</button></div>
         <p id="obligation-message" class="message" role="status"></p>
@@ -359,13 +382,13 @@
                 <option value="by_days">Prorratear por días vigentes</option>
               </select>
             </label>
-            <label>Días de gracia
+            <label>Días de gracia sin recargo tras el vencimiento
               <input id="contract-grace" type="number" min="0" max="90" value="0" required>
             </label>
             <label>Mora
               <select id="contract-late-enabled">
-                <option value="false">No aplica</option>
-                <option value="true">Habilitada</option>
+                <option value="false">Acumular saldos sin recargo</option>
+                <option value="true">Porcentaje diario simple</option>
               </select>
             </label>
             <label>Porcentaje de mora diaria sobre capital pendiente
@@ -377,7 +400,8 @@
                 <option value="principal_first">Primero al capital; mora separada</option>
               </select>
             </label>
-            <p class="form-wide">La mora diaria simple inicia el día calendario siguiente al vencimiento y no usa días de gracia. Al guardar una modificación, se incluirá en el nuevo PDF la regla de abonos primero a capital; confirma y formaliza contractualmente cualquier cambio antes de recibir pagos.</p>
+            <p id="fee-preview" class="form-wide"></p>
+            <p class="form-wide">Solo aplica a obligaciones nuevas. Los abonos se aplican primero al capital. Formaliza los cambios del contrato antes de generar nuevos cobros.</p>
             <p id="contract-form-error" class="error form-wide" role="alert"></p>
             <div class="form-wide">
               <button type="submit">Guardar contrato y generar PDF</button>
@@ -414,6 +438,7 @@
   <script src="/static/modules.js"></script>
   <script src="/static/app.js"></script>
   <script src="/static/payment-channels.js"></script>
+  <script src="/static/reminders.js"></script>
   <script src="/static/cash-flow.js"></script>
   <script src="/static/expenses.js"></script>
   <script src="/static/contracts.js"></script>

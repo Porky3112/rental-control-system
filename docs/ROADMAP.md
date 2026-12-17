@@ -1,5 +1,7 @@
 # Hoja de ruta
 
+17-12-2026. Automatización de cobros con reglas generales, saldo acumulado y mora contractual para nuevas obligaciones. Sigue pendiente validar el envío externo con el proveedor del cliente.
+
 17-12-2026. Ampliación de conciliación validada con correo sintético. Falta contrastar formatos bancarios reales.
 
 17-12-2026. Ampliación de fase 2 validada. Detalle de propiedades y guía de asociación de conceptos.
@@ -11,7 +13,7 @@ Revisión transversal del 16-12-2026 completada. Navegación modular y lista de 
 | Fase | Área | Estado registrado | Límite / siguiente evidencia |
 |---|---|---|---|
 | 1 | Base de aplicación, autenticación, roles y seguridad | Implementada en el código y aceptada como base | Mantener regresión de autenticación, autorización y acceso a recursos |
-| 2 | Usuarios, propiedades, contratos, documentos y cargos | Implementada y validada en backend, frontend e integración aislada | Obligaciones se generan por acción admin; automatización mensual no documentada |
+| 2 | Usuarios, propiedades, contratos, documentos y cargos | Implementada y validada en backend, frontend e integración aislada | Emisión mensual manual o con reglas de correo activas y programador configurado |
 | 3 | Finanzas | Funcionalidad financiera y correo saliente por destinatario implementados; suite HTTP/PostgreSQL aprobada; Fase 3 sigue abierta | Configurar SMTP de plataforma, verificar entrega externa, revisión bancaria y separar el parche |
 | 4 | Recepción bancaria, conciliación y comprobantes | Cerrada funcionalmente y validada con integraciones simuladas en DB aislada | Configurar SMTP/IMAP por instalación antes de uso operativo; sin validación externa en esta fase |
 | 5 | Cartera mensual por propiedad | Cerrada | 122 pruebas aprobadas con PostgreSQL aislado y Edge |

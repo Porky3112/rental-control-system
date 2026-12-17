@@ -344,6 +344,9 @@ async function refreshObligations() {
     grouped.forEach((items, contractId) => {
       const form = element('form', 'contract-card');
       form.append(element('h3', '', `${items[0].property} · Contrato #${contractId}`));
+      const cents = items.reduce((sum, row) => sum + Math.round(Number(row.total_outstanding) * 100), 0);
+      form.append(element('p', '', 'Saldo acumulado de todos los periodos: $ ' +
+        (cents / 100).toLocaleString('es-CO', {minimumFractionDigits: 2, maximumFractionDigits: 2})));
       items.forEach(obligation => {
         const card = element('div', 'user-card');
         const title = element('label', 'property-owner');
@@ -360,6 +363,9 @@ async function refreshObligations() {
           card.append(details);
         }
         if (obligation.has_unallocated_payments) card.append(element('p', 'message', 'Hay pagos históricos pendientes de asignación administrativa.'));
+        card.append(element('p', 'property-owner', Number(obligation.fee_rate)
+          ? `Mora diaria: ${Number(obligation.fee_rate)} % · Gracia: ${obligation.fee_grace_days} días`
+          : 'Saldo acumulable sin recargo'));
         if (currentUser?.role === 'tenant') {
           const amount = document.createElement('input'); amount.type='number'; amount.min='0.01'; amount.step='0.01'; amount.max=obligation.available_to_pay; amount.value=obligation.available_to_pay; amount.disabled=true; amount.dataset.amountFor=obligation.id; amount.setAttribute('aria-label', 'Valor del abono (COP)');
           checkbox.addEventListener('change', () => { amount.disabled = !checkbox.checked; });
@@ -922,6 +928,9 @@ function closePropertyEditor() { editingProperty = null; $('property-editor').hi
 
 $('property-form').addEventListener('submit', async event => {
   event.preventDefault(); $('property-form-error').textContent = '';
+  const save = event.currentTarget.querySelector('[type=submit]');
+  if (save.disabled) return;
+  save.disabled = true;
   const payload = { name: $('property-name').value.trim(), address: $('property-address').value.trim(), owner_id: Number($('property-owner').value), description: $('property-description').value.trim() || null };
   payload.features = {};
   for (const key of Object.keys(featureLabels)) {
@@ -931,8 +940,10 @@ $('property-form').addEventListener('submit', async event => {
   try {
     if (editingProperty) await request(`/properties/${editingProperty.id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
     else await request('/properties', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
-    closePropertyEditor(); await refreshProperties();
+    await refreshProperties();
+    closePropertyEditor();
   } catch (error) { $('property-form-error').textContent = error.message; }
+  finally { save.disabled = false; }
 });
 
 showApp();

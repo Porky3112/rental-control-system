@@ -68,6 +68,7 @@ class Contract(Base):
     # New/amended contracts can explicitly opt into principal-first allocation.
     payment_allocation_order: Mapped[str|None]=mapped_column(String(20), nullable=True, default="principal_first")
     grace_days: Mapped[int]=mapped_column(Integer, default=0)
+    apply_grace: Mapped[bool] = mapped_column(Boolean, default=True)
     late_fee_enabled: Mapped[bool]=mapped_column(Boolean, default=False)
     late_fee_type: Mapped[str]=mapped_column(String(12), default="fixed")
     late_fee_value: Mapped[Decimal]=mapped_column(Numeric(12,2), default=0)
@@ -93,6 +94,8 @@ class ContractCharge(Base):
     enabled: Mapped[bool]=mapped_column(Boolean, default=True)
     charge_date: Mapped[date|None]=mapped_column(Date, nullable=True)
 class MonthlyObligation(Base):
+    fee_rate: Mapped[Decimal | None] = mapped_column(Numeric(8, 5))
+    fee_grace_days: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     __tablename__="monthly_obligations"
     __table_args__=(UniqueConstraint("contract_id", "period_year", "period_month", name="uq_monthly_obligation_contract_period"),)
     id: Mapped[int]=mapped_column(primary_key=True)
@@ -113,6 +116,7 @@ class PaymentChannel(Base):
     qr_image: Mapped[str | None] = mapped_column(Text)
     active: Mapped[bool]=mapped_column(Boolean, default=True)
 class AlertRule(Base):
+    on_fee_start: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     __tablename__="alert_rules"
     id: Mapped[int]=mapped_column(primary_key=True)
     name: Mapped[str]=mapped_column(String(120))

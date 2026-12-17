@@ -1,5 +1,13 @@
 # Operación local, pruebas y datos
 
+## Avisos de cobro y mora
+
+En Avisos de cobro, administración crea o pausa reglas generales antes, el día o después del vencimiento, o al iniciar la mora. Cero en repetición indica un único aviso por obligación. Por ejemplo, tres días antes de un vencimiento el día 5 corresponde al día 2. El primer día con recargo se determina por el contrato. No configurar un porcentaje sin acordarlo con las partes.
+
+En Contratos → Editar, elegir acumulación sin recargo o porcentaje diario simple y días de gracia. Formalizar la nueva versión. Para vencimiento el día 5 y dos días de gracia, los días 6 y 7 no generan cargo y el primero es el día 8. Las obligaciones emitidas conservan su cálculo. En Obligaciones se ve el total por contrato y se pueden seleccionar varios periodos al pagar.
+
+Con SMTP configurado, una sola instancia del programador y reglas activas, se revisan los cobros cada hora de 08:00 a 20:00 de Bogotá. El programador se pausa en modo de pruebas. Activar COLLECTION_EDGE, CHANNELS_EDGE, PHASE5_EDGE y PHASE7_EDGE con valor 1 para la suite protegida completa. Una instalación apagada durante todo el día no recupera automáticamente los avisos de esa fecha. El destinatario debe ser un inquilino activo con correo de reportes verificado.
+
 Si una transferencia no se confirma, consultar Pagar y Revisión de pagos. No repetir transferencias hasta revisar el comprobante. Sin aviso identificable solo administración puede investigar. No se infiere rechazo del banco por ausencia de correo.
 
 Tras la migración protegida `f70e610a9c25`, editar características en Propiedades. Buscar por inquilino, dirección o nombre. En Contratos → Gestionar cargos, elegir 0 para añadir un concepto activo y definir importe y frecuencia.

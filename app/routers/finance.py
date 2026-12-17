@@ -308,6 +308,8 @@ async def financial_obligations(
                 "reserved_amount": str(balance["reserved_amount"]),
                 "available_to_pay": str(balance["available_to_pay"]),
                 "late_days": balance["late_days"],
+                "fee_rate": balance["fee_rate"],
+                "fee_grace_days": balance["fee_grace_days"],
                 "has_unallocated_payments": legacy_counts[contract.id] > 0,
             }
         )

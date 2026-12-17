@@ -98,10 +98,16 @@ def generate_contract_document(contract, property_row, owner, tenant, reconstruc
     if contract.late_fee_enabled:
         daily_rate = getattr(contract, "late_fee_daily_rate", None)
         if daily_rate is not None:
-            late_fee = (
-                f"{daily_rate}% diario simple sobre el capital pendiente, desde el día calendario "
-                "siguiente al vencimiento; sin capitalizar y sin aplicar días de gracia."
-            )
+            if getattr(contract, "apply_grace", False) and contract.grace_days:
+                late_fee = (
+                    f"{daily_rate}% diario simple sobre el capital pendiente desde el día "
+                    f"{contract.grace_days + 1} posterior al vencimiento, sin capitalizar ni cobrar la gracia."
+                )
+            else:
+                late_fee = (
+                    f"{daily_rate}% diario simple sobre el capital pendiente, desde el día calendario "
+                    "siguiente al vencimiento; sin capitalizar y sin aplicar días de gracia."
+                )
         else:
             late_fee = (
                 f"{_money(contract.late_fee_value)} (valor fijo)"
