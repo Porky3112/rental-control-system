@@ -41,6 +41,7 @@ from app.services.finance import (
     create_payment_intent,
     local_day,
     money,
+    notify_unconfirmed,
     obligation_balance,
     today_in_bogota,
 )
@@ -364,6 +365,13 @@ async def list_intents(
         await db.execute(statement.order_by(PaymentIntent.created_at.desc(), PaymentIntent.id.desc()))
     ).all()
     result = []
+    pending_ids = [intent.id for intent, _, _ in rows if intent.status == "pending"]
+    reviews = {}
+    if pending_ids:
+        notices = await db.execute(select(BankPaymentNotice.intent_id, BankPaymentNotice.status)
+                                   .where(BankPaymentNotice.intent_id.in_(pending_ids))
+                                   .order_by(BankPaymentNotice.id))
+        reviews = {intent_id: status for intent_id, status in notices}
     for intent, contract, prop in rows:
         allocations = (
             await db.scalars(
@@ -381,6 +389,7 @@ async def list_intents(
                 "reference": intent.reference,
                 "amount": str(intent.amount),
                 "status": intent.status,
+                "review_status": reviews.get(intent.id),
                 "created_at": intent.created_at.isoformat(),
                 "confirmed_at": intent.confirmed_at.isoformat() if intent.confirmed_at else None,
                 "payment_id": intent.payment_id,
@@ -532,6 +541,8 @@ async def reject_bank_notice(
         raise HTTPException(409, "El aviso ya fue revisado")
     notice.status = "rejected"
     notice.review_reason = data.reason
+    if notice.intent_id:
+        await notify_unconfirmed(db, notice)
     db.add(
         AuditEvent(
             actor_id=actor.id,

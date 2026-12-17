@@ -1,5 +1,7 @@
 # Operación local, pruebas y datos
 
+Si una transferencia no se confirma, consultar Pagar y Revisión de pagos. No repetir transferencias hasta revisar el comprobante. Sin aviso identificable solo administración puede investigar. No se infiere rechazo del banco por ausencia de correo.
+
 Tras la migración protegida `f70e610a9c25`, editar características en Propiedades. Buscar por inquilino, dirección o nombre. En Contratos → Gestionar cargos, elegir 0 para añadir un concepto activo y definir importe y frecuencia.
 
 ## Configurar un destino de pago y la confirmación

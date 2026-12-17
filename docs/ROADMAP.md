@@ -1,5 +1,7 @@
 # Hoja de ruta
 
+17-12-2026. Ampliación de conciliación validada con correo sintético. Falta contrastar formatos bancarios reales.
+
 17-12-2026. Ampliación de fase 2 validada. Detalle de propiedades y guía de asociación de conceptos.
 
 ## Estado

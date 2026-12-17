@@ -1,5 +1,7 @@
 # Arquitectura técnica
 
+`notify_unconfirmed` vincula avisos autenticados a una referencia pendiente y contrato coincidente. Encola correo sin adjunto para el inquilino verificado por aviso y estado. La API de referencias devuelve `review_status` sin exponer mensajes ni motivos internos.
+
 La columna JSON opcional `properties.features` conserva las características. El inquilino se consulta según el contrato activo dentro de las propiedades autorizadas, sin duplicar datos personales.
 
 ## Medios de pago y confirmación de recaudo

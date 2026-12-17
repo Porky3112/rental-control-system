@@ -150,8 +150,10 @@
   function reference(intent) {
     const card = element('article', 'user-card payment-method');
     const paid = intent.status === 'confirmed';
+    const review = intent.review_status === 'rejected' ? 'Aviso descartado por administración. Pago sin confirmar.'
+      : intent.review_status === 'pending' ? 'Pago sin confirmar. Aviso en revisión.' : 'Pendiente de confirmación';
     card.append(element('h3', '', intent.property + ' · Contrato #' + intent.contract_id),
-      element('p', '', paid ? 'Pago registrado en la plataforma' : 'Pendiente de confirmación'),
+      element('p', '', paid ? 'Pago registrado en la plataforma' : review),
       element('strong', 'payment-destination', '$ ' + Number(intent.amount).toLocaleString('es-CO',
         {minimumFractionDigits: 2, maximumFractionDigits: 2}) + ' COP'),
       element('p', '', 'Referencia: ' + intent.reference));

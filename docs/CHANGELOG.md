@@ -1,5 +1,9 @@
 # Historial de cambios y validación
 
+## 2026-12-17 — Pago sin confirmar
+
+Cambios en app/services/finance.py, app/routers/finance.py, app/static/payment-channels.js, tests/integration/test_phase3_finance_http.py y los cinco documentos. Se alinearon los remitentes de prueba tras detectar un aviso no autorizado. Runner protegido con CHANNELS_EDGE, 1 passed, 123 deselected en 20,26 s. Importe incorrecto y descarte sin abono, dos reportes en cola, confirmación posterior única con PDF. PostgreSQL f70e610a9c25, correo simulado. Sin despliegue. Sigue la automatización de mora y avisos.
+
 ## 2026-12-17 — Propiedades y conceptos
 
 Cambios en app/models/entities.py, app/schemas.py, app/routers/admin.py, app/static/{index.html,app.js,contracts.js}, migración f70e610a9c25 y tests/integration/test_phase6_expenses.py. El runner protegido con Edge y PostgreSQL aislado obtuvo 2 passed, 122 deselected en 17,51 s para propiedades y conceptos. Cinco documentos actualizados. Sin despliegue. Sigue la parametrización de cobros.

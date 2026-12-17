@@ -680,18 +680,42 @@ def test_channel_to_registered_receipt(monkeypatch, tmp_path):
     monkeypatch.setattr(settings, "imap_username", "admin@example.com")
     monkeypatch.setattr(settings, "imap_host", "mail.invalid")
     monkeypatch.setattr(settings, "imap_password", type(settings.imap_password)("test-only"))
-    monkeypatch.setattr(settings, "imap_allowed_senders", "bank@example.com")
-    monkeypatch.setattr(settings, "imap_trusted_authserv_id", "mx.example.com")
+    monkeypatch.setattr(settings, "imap_allowed_senders", "verified-bank@example.com")
+    monkeypatch.setattr(settings, "imap_trusted_authserv_id", "mx.google.com")
     destination = "@DEMO-TEST"
     data = dict(name=prefix, destination=destination, instructions="Solo prueba",
                 qr_image="data:image/png;base64," + base64.b64encode(png).decode())
+
+    def mismatch():
+        intent = client.get("/api/finance/payment-intents", headers=tenant).json()[0]
+        fingerprint = sha256(prefix.encode()).hexdigest()
+        fingerprints.append(fingerprint)
+        _run(_record_allowed(fingerprint, cid, Decimal("2.00"), intent["reference"],
+                             datetime.now(timezone.utc).isoformat()))
+        assert client.get("/api/payments", headers=tenant).json() == []
+        return _run(_notice_id(fingerprint))
+
+    def reject(notice_id):
+        response = client.post(f"/api/finance/bank-notices/{notice_id}/reject", headers=admin,
+                               json={"reason": "Importe incorrecto"})
+        assert response.status_code == 200
+        assert client.get("/api/payments", headers=tenant).json() == []
+
+        async def reports():
+            async with SessionLocal() as session:
+                return list(await session.scalars(select(OutboundEmail).where(
+                    OutboundEmail.dedupe_key.like(f"unconfirmed:{notice_id}:%"))))
+        reports_sent = _run(reports())
+        assert len(reports_sent) == 2
+        assert all(row.recipient == f"{prefix}.tenant-reports@example.com" and not row.attachment_path
+                   for row in reports_sent)
 
     def reconcile():
         intent = client.get("/api/finance/payment-intents", headers=tenant).json()[0]
         assert intent["status"] == "pending"
         mail = EmailMessage()
-        mail["From"] = "bank@example.com"
-        mail["Authentication-Results"] = "mx.example.com; dmarc=pass header.from=example.com"
+        mail["From"] = "verified-bank@example.com"
+        mail["Authentication-Results"] = "mx.google.com; dmarc=pass header.from=example.com"
         mail.set_content(f"CONTRATO:{cid} IMPORTE:{intent['amount']} REF:{intent['reference']} "
                          f"FECHA:{datetime.now(timezone.utc).isoformat()}")
         raw = mail.as_bytes()
@@ -727,6 +751,12 @@ def test_channel_to_registered_receipt(monkeypatch, tmp_path):
             payer.locator('#obligations-list input[type="checkbox"]').first.check()
             payer.locator("#obligations-list button[type=submit]").first.click()
             expect(payer.locator("#pay-references")).to_contain_text("Pendiente de confirmación")
+            notice_id = pool.submit(mismatch).result()
+            payer.click("#pay-refresh")
+            expect(payer.locator("#pay-references")).to_contain_text("Aviso en revisión")
+            pool.submit(reject, notice_id).result()
+            payer.click("#pay-refresh")
+            expect(payer.locator("#pay-references")).to_contain_text("Aviso descartado")
             pool.submit(reconcile).result()
             payer.click("#pay-refresh")
             expect(payer.locator("#pay-references")).to_contain_text("Pago registrado en la plataforma")
@@ -757,6 +787,7 @@ def test_channel_to_registered_receipt(monkeypatch, tmp_path):
             created = client.post("/api/finance/payment-intents", headers=tenant, json={
                 "contract_id": cid, "allocations": [{"obligation_id": obligations[0], "amount": "100.00"}]})
             assert created.status_code == 200
+            reject(mismatch())
             reconcile()
         channel = next(x for x in client.get(path, headers=tenant).json() if x["name"] == prefix)
         assert channel["qr_image"] == data["qr_image"] and channel["destination"] == destination

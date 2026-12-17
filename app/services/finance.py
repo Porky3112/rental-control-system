@@ -360,6 +360,28 @@ async def confirm_payment_intent(
     return payment
 
 
+async def notify_unconfirmed(db: AsyncSession, notice: BankPaymentNotice) -> None:
+    """Only contact a tenant for an authenticated, identifiable pending reference."""
+    intent = await db.scalar(select(PaymentIntent).where(
+        PaymentIntent.reference == notice.reference,
+        PaymentIntent.contract_id == notice.contract_id,
+        PaymentIntent.status == "pending",
+    ).with_for_update())
+    if intent is None:
+        return
+    notice.intent_id = intent.id
+    status = "Aviso descartado por administración" if notice.status == "rejected" else "Aviso en revisión"
+    await enqueue_user_email(
+        db, user=await db.get(User, intent.tenant_id),
+        subject=f"Pago sin confirmar · {intent.reference}",
+        body=(f"{status}. La plataforma no ha registrado un pago para la referencia "
+              f"{intent.reference} del contrato #{intent.contract_id}. "
+              "Esto no indica que el banco haya rechazado la transferencia. "
+              "Si ya transferiste, conserva el comprobante y contacta a administración antes de volver a pagar."),
+        dedupe_key=f"unconfirmed:{notice.id}:{notice.status}",
+    )
+
+
 async def process_bank_payment_notice(
     db: AsyncSession,
     *,
@@ -469,6 +491,8 @@ async def process_bank_payment_notice(
                         raise
 
     notice.review_reason = reason[:300]
+    if sender_is_allowed and sender_is_authenticated and parsed:
+        await notify_unconfirmed(db, notice)
     await enqueue_bank_review_notice(
         db,
         fingerprint=fingerprint,

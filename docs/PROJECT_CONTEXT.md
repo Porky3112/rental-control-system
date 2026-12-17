@@ -1,5 +1,9 @@
 # Contexto del proyecto
 
+## Pagos sin confirmar (17-12-2026)
+
+El inquilino puede distinguir en Pagar una referencia pendiente de un aviso en revisión o descartado. Ninguno acredita fondos. Un aviso válido posterior puede confirmar la referencia.
+
 ## Propiedades (17-12-2026)
 
 El detalle incluye tipo, área, habitaciones, baños, parqueaderos e inquilino del contrato activo. Los conceptos se asignan como cargos al contrato y se reflejan al generar obligaciones.
