@@ -38,6 +38,20 @@ class Property(Base):
     owner_id: Mapped[int]=mapped_column(ForeignKey("users.id"), index=True)
     is_active: Mapped[bool]=mapped_column(Boolean, default=True, nullable=False)
     created_at: Mapped[datetime]=mapped_column(DateTime(timezone=True), default=utc_now)
+
+
+class PropertyExpense(Base):
+    __tablename__ = "property_expenses"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    property_id: Mapped[int] = mapped_column(ForeignKey("properties.id"), index=True)
+    concept: Mapped[str] = mapped_column(String(160))
+    amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    paid_on: Mapped[date] = mapped_column(Date)
+    receipt: Mapped[bytes | None] = mapped_column(deferred=True)
+    void_reason: Mapped[str | None] = mapped_column(String(300))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+
+
 class Contract(Base):
     __tablename__="contracts"
     id: Mapped[int]=mapped_column(primary_key=True)

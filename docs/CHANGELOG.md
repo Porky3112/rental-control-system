@@ -1,5 +1,12 @@
 # Historial de cambios y validación
 
+## 2026-12-16 — Cierre de Fase 6
+
+- Gastos por propiedad con concepto, fecha de pago, importe en COP, PDF opcional, historial mensual, total vigente y anulación auditada. Administración registra y anula. El propietario actual consulta sus inmuebles y descarga comprobantes.
+- Backend en `app/main.py`, `app/models/entities.py` y `app/routers/expenses.py`. Migración `migrations/versions/b6e12a45fc90_property_expenses.py` aplicada con el script protegido solo en `127.0.0.1:55432/alquileres_test`. Interfaz en `app/static/index.html`, `app/static/app.js` y `app/static/expenses.js`.
+- `tests/integration/test_phase6_expenses.py` con Edge, FastAPI y PostgreSQL comprobó alta, lectura, descarga del PDF, permisos, total, anulación y auditoría. Caso dirigido **1 passed, 122 deselected en 15,57 s**. Suite protegida con `PHASE6_EDGE=1` **123 passed en 50,67 s** en la revisión `b6e12a45fc90`. Pasaron la revisión de sintaxis de JavaScript y la comprobación del diff.
+- Actualizados contexto, arquitectura, operaciones, hoja de ruta e historial. Sin despliegue. Siguiente objetivo propuesto para Fase 7, flujo de caja por propiedad.
+
 ## 2026-12-16 — Cierre de Fase 5
 
 - Cartera administrativa por mes de obligación con facturación, mora, pagos aplicados y saldo por propiedad y total general. Cambios en `app/routers/finance.py`, `app/services/finance.py` y `app/static/{index.html,app.js,styles.css}`.

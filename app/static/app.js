@@ -760,6 +760,7 @@ async function refreshProperties() {
   $('property-message').textContent = 'Cargando propiedades...';
   try {
     properties = await request('/properties');
+    window.dispatchEvent(new Event('ca:properties-loaded'));
     $('property-message').textContent = properties.length
       ? `${properties.length} propiedad(es) consultada(s).`
       : 'No hay propiedades registradas para este usuario.';

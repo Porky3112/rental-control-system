@@ -1,5 +1,14 @@
 # Arquitectura técnica
 
+## Fase 6 — Gastos pagados
+
+La tabla `property_expenses` (revisión `b6e12a45fc90`, sucesora de `e3f4a5b6c702`) vincula cada gasto a una propiedad. El importe usa `NUMERIC(14,2)` en COP. La fecha de pago determina el mes y se compara con el día actual en Bogotá. El comprobante opcional se almacena en PostgreSQL como BYTEA con carga diferida. El listado solo consulta su existencia.
+
+- `GET /api/properties/{property_id}/expenses?year=2026&month=12` devuelve el historial del mes y la suma de los gastos vigentes. El propietario actual puede consultar únicamente sus inmuebles. Administración puede consultar todos. Los inquilinos carecen de acceso.
+- `POST /api/properties/{property_id}/expenses` recibe concepto, importe, fecha de pago y PDF opcional mediante formulario. Solo admin y superadmin pueden registrar gastos.
+- `GET /api/properties/{property_id}/expenses/{expense_id}/receipt` aplica el mismo control de lectura y entrega el PDF como adjunto sin caché.
+- `POST /api/properties/{property_id}/expenses/{expense_id}/void` requiere administración y motivo. Bloquea la fila y rechaza una segunda anulación con HTTP 409. Tanto el alta como la anulación registran el actor en `audit_events` dentro de la misma transacción.
+
 ## Cartera mensual
 
 `GET /api/finance/monthly-summary?year=2026&month=12` admite admin y superadmin. Agrupa las obligaciones del periodo por ID de propiedad y calcula el total general. Reutiliza `obligation_balance` sin reservas y suma las asignaciones de pagos confirmados hasta la fecha local. Los importes viajan como cadenas decimales. Se excluyen propiedades sin obligaciones en el periodo y pagos sin asignación. La consulta es de lectura y no requiere migración.

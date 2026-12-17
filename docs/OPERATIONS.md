@@ -1,5 +1,18 @@
 # Operación local, pruebas y datos
 
+## Fase 6 — Gastos por propiedad
+
+En una base aislada con revisión anterior a `b6e12a45fc90`, aplicar `scripts/migrate_phase2_test_db.ps1` tras verificar el destino autorizado. Para incluir el recorrido de navegador, instalar Playwright para Python en el entorno virtual y contar con Edge. Ejecutar en PowerShell desde la raíz del proyecto.
+
+```powershell
+$env:PHASE6_EDGE = '1'
+.\scripts\run_patch009_integration.ps1
+```
+
+La prueba abre un servidor temporal en la interfaz local sin iniciar los servicios programados. Usa usuarios de prueba, verifica el PDF descargado y retira solo los registros sintéticos del caso.
+
+En **Gastos por propiedad**, seleccionar el inmueble y el mes. Administración registra pagos efectuados y puede adjuntar un PDF de hasta 5 MiB. La aplicación comprueba tamaño y marcas de inicio y fin del PDF. No realiza análisis antivirus. Los respaldos de PostgreSQL incluyen los comprobantes. Para corregir un gasto, anularlo con motivo y registrar el correcto. El motivo queda visible para el propietario.
+
 ## Prueba de interfaz de cartera
 
 Para validar el flujo completo con Edge y Playwright, usar `$env:PHASE5_EDGE='1'` en la sesión de PowerShell antes de ejecutar `.\scripts\run_patch009_integration.ps1`. El navegador envía sus solicitudes a FastAPI mediante TestClient, con la base aislada del runner. El caso comprueba acceso administrativo, saldo tras conciliación y cambio de mes.

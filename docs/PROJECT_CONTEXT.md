@@ -1,5 +1,9 @@
 # Contexto del proyecto
 
+## Fase 6 — Gastos por propiedad (16-12-2026)
+
+Administración registra gastos pagados, con comprobante PDF opcional. El propietario actual consulta el historial mensual de sus propiedades y descarga los comprobantes. Las anulaciones conservan el gasto y el motivo, y se excluyen del total. Estos gastos no modifican las obligaciones del inquilino ni el cálculo de mora. Se aplicó la revisión `b6e12a45fc90` solo en PostgreSQL aislado. El siguiente bloque previsto es el flujo de caja por fecha efectiva de recaudo y pago.
+
 ## Fase 5 — Cartera mensual (16-12-2026)
 
 Administración puede consultar en Revisión de pagos la cartera por inmueble del mes seleccionado. El saldo se calcula al día actual de Bogotá. El periodo corresponde a la obligación. Los pagos posteriores aplicados a esa obligación actualizan su saldo. Fase cerrada con 122 pruebas aprobadas en 45,83 s, incluida la comprobación autenticada en Edge con PostgreSQL aislado.
