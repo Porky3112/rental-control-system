@@ -1,5 +1,9 @@
 # Historial de cambios y validación
 
+## 2026-12-17 — Propiedades y conceptos
+
+Cambios en app/models/entities.py, app/schemas.py, app/routers/admin.py, app/static/{index.html,app.js,contracts.js}, migración f70e610a9c25 y tests/integration/test_phase6_expenses.py. El runner protegido con Edge y PostgreSQL aislado obtuvo 2 passed, 122 deselected en 17,51 s para propiedades y conceptos. Cinco documentos actualizados. Sin despliegue. Sigue la parametrización de cobros.
+
 ## 2026-12-17 — Medios de pago y comprobantes
 
 - Alta, edición, activación y ocultación de medios globales con auditoría. Destino copiable, QR y referencias en Pagar. El texto del recibo distingue el registro en la plataforma de la creación de una referencia. La pantalla administrativa muestra el estado del buzón y del remitente.

@@ -72,7 +72,17 @@ class UserCreate(BaseModel):
         return value.strip()
 
 
+class PropertyFeatures(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    kind: str | None = Field(None, max_length=60)
+    area_m2: float | None = Field(None, gt=0, le=10000000, allow_inf_nan=False)
+    bedrooms: int | None = Field(None, ge=0, le=999)
+    bathrooms: int | None = Field(None, ge=0, le=999)
+    parking: int | None = Field(None, ge=0, le=999)
+
+
 class PropertyCreate(BaseModel):
+    features: PropertyFeatures | None = None
     name: str = Field(min_length=2, max_length=160)
     address: str = Field(min_length=5, max_length=300)
     owner_id: int = Field(gt=0)
@@ -80,6 +90,7 @@ class PropertyCreate(BaseModel):
 
 
 class PropertyUpdate(BaseModel):
+    features: PropertyFeatures | None = None
     name: str | None = Field(default=None, min_length=2, max_length=160)
     address: str | None = Field(default=None, min_length=5, max_length=300)
     owner_id: int | None = Field(default=None, gt=0)

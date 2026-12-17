@@ -1,5 +1,7 @@
 # Hoja de ruta
 
+17-12-2026. Ampliación de fase 2 validada. Detalle de propiedades y guía de asociación de conceptos.
+
 ## Estado
 
 Revisión transversal del 16-12-2026 completada. Navegación modular y lista de propiedades paginada validadas en Edge junto con la suite de las siete fases. La verificación local no cubre la configuración externa de cada instalación.

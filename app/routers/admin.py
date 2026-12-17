@@ -61,17 +61,31 @@ async def create_user(data: UserCreate, db: AsyncSession = Depends(get_db), acto
     await db.refresh(user)
     return {"id": user.id, "email": user.email, "role": user.role.value, "is_active": user.is_active}
 
+async def property_details(db, properties):
+    occupied = {}
+    if properties:
+        rows = await db.execute(
+            select(Contract.property_id, Contract.id, User.full_name)
+            .join(User, Contract.tenant_id == User.id)
+            .where(Contract.active.is_(True), Contract.property_id.in_([p.id for p in properties]))
+        )
+        occupied = {pid: {"contract_id": cid, "name": name} for pid, cid, name in rows}
+    return [dict(id=p.id, name=p.name, address=p.address, description=p.description,
+                 photos=p.photos, owner_id=p.owner_id, is_active=p.is_active,
+                 features=p.features or {}, tenant=occupied.get(p.id)) for p in properties]
+
+
 @router.get("/properties")
 async def list_properties(db:AsyncSession=Depends(get_db),user:User=Depends(current_user)):
     rows=(await db.scalars(property_visibility_statement(user))).all()
-    return [{"id":p.id,"name":p.name,"address":p.address,"description":p.description,"photos":p.photos,"owner_id":p.owner_id,"is_active":p.is_active} for p in rows]
+    return await property_details(db, rows)
 
 @router.get("/properties/{property_id}")
 async def get_property(property_id:int,db:AsyncSession=Depends(get_db),user:User=Depends(current_user)):
     statement=property_visibility_statement(user).where(Property.id==property_id)
     prop=await db.scalar(statement)
     if prop is None: raise HTTPException(404,"Propiedad no encontrada")
-    return {"id":prop.id,"name":prop.name,"address":prop.address,"description":prop.description,"photos":prop.photos,"owner_id":prop.owner_id,"is_active":prop.is_active}
+    return (await property_details(db, [prop]))[0]
 
 @router.post("/properties")
 async def create_property(data:PropertyCreate,db:AsyncSession=Depends(get_db),actor:User=Depends(admin)):
@@ -90,6 +104,8 @@ async def update_property(property_id:int,data:PropertyUpdate,db:AsyncSession=De
         raise HTTPException(404,"Propiedad no encontrada")
 
     updates=data.model_dump(exclude_unset=True)
+    if updates.get("features") is not None:
+        updates["features"] = {**(prop.features or {}), **updates["features"]}
     if "owner_id" in updates and updates["owner_id"] != prop.owner_id:
         owner=await db.scalar(select(User).where(User.id == updates["owner_id"]).with_for_update())
         if owner is None or owner.role != Role.OWNER or not owner.is_active:

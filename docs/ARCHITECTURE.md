@@ -1,5 +1,7 @@
 # Arquitectura técnica
 
+La columna JSON opcional `properties.features` conserva las características. El inquilino se consulta según el contrato activo dentro de las propiedades autorizadas, sin duplicar datos personales.
+
 ## Medios de pago y confirmación de recaudo
 
 `payment_channels` conserva los datos anteriores y añade `destination` y `qr_image` mediante `a80ce615db27`. El destino es texto para conservar ceros iniciales, llaves y teléfonos. La imagen se almacena como URI de datos PNG o JPEG comprobada por Pillow. Se valida el formato, no la identidad del beneficiario ni el contenido bancario del QR. Cada medio es común a toda la instalación.

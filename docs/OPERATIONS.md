@@ -1,5 +1,7 @@
 # Operación local, pruebas y datos
 
+Tras la migración protegida `f70e610a9c25`, editar características en Propiedades. Buscar por inquilino, dirección o nombre. En Contratos → Gestionar cargos, elegir 0 para añadir un concepto activo y definir importe y frecuencia.
+
 ## Configurar un destino de pago y la confirmación
 
 1. Como administrador o superadministrador, abrir **Medios de pago**, agregar un nombre y completar destino, instrucciones o imagen. Los PNG y JPEG se limitan a 2 MiB y 2048 píxeles por lado. Verificar titular y destino con el banco antes de publicar. Para ocultar un medio, editarlo y desmarcar **Mostrar a inquilinos**.

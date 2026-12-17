@@ -35,6 +35,7 @@ class Property(Base):
     address: Mapped[str]=mapped_column(String(300))
     description: Mapped[str|None]=mapped_column(Text)
     photos: Mapped[list]=mapped_column(JSON, default=list)
+    features: Mapped[dict | None] = mapped_column(JSON)
     owner_id: Mapped[int]=mapped_column(ForeignKey("users.id"), index=True)
     is_active: Mapped[bool]=mapped_column(Boolean, default=True, nullable=False)
     created_at: Mapped[datetime]=mapped_column(DateTime(timezone=True), default=utc_now)

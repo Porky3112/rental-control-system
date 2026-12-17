@@ -122,6 +122,16 @@ def check_edge(prop, users, password, pdf):
                 expect(admin.locator(".property-detail")).to_contain_text("Editar")
                 admin.fill("#property-search", prefix)
                 expect(admin.locator("#property-prev")).to_be_disabled()
+                admin.fill("#property-search", "Expense user 3")
+                admin.locator(".property-entry summary").filter(has_text=prefix).first.click()
+                expect(admin.locator(".property-detail")).to_contain_text("Inquilino: Expense user 3")
+                admin.locator(".property-detail").get_by_text("Editar").click()
+                admin.fill("#property-area_m2", "78.5")
+                admin.fill("#property-bedrooms", "3")
+                admin.click("#property-form [type=submit]")
+                expect(admin.locator("#property-editor")).to_be_hidden()
+                admin.locator(".property-entry summary").filter(has_text=prefix).first.click()
+                expect(admin.locator(".property-detail")).to_contain_text("78,5 m²")
                 admin.click('[aria-controls="contract-module"]')
                 expect(admin.locator("#contracts-list")).to_contain_text(prefix)
                 admin.click('[aria-controls="expenses"]')
@@ -190,6 +200,12 @@ def test_expense_lifecycle():
         path = f"/api/properties/{prop}/expenses"
         today = today_in_bogota()
         asyncio.run(seed_cash_flow(prop, users[3][0], today))
+        url = f"/api/properties/{prop}"
+        assert client.put(url, headers=admin, json={"features": {"area_m2": -1}}).status_code == 422
+        assert client.put(url, headers=admin, json={"features": {"parking": 0}}).status_code == 200
+        details = client.get(url, headers=owner).json()
+        assert details["tenant"]["name"] == "Expense user 3" and details["features"]["parking"] == 0
+        assert client.get(url, headers=other).status_code == 404
         cash = f"/api/finance/properties/{prop}/cash-flow"
         period = f"?year={today.year}&month={today.month}"
         assert client.get(cash + period, headers=tenant).status_code == 403

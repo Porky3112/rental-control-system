@@ -190,7 +190,7 @@
         </div>
         <div class="toolbar">
           <label class="search-label">Buscar
-            <input id="property-search" type="search" placeholder="Nombre o dirección">
+            <input id="property-search" type="search" placeholder="Nombre, dirección o inquilino">
           </label>
           <label class="filter-label">Estado
             <select id="property-filter">
@@ -215,6 +215,13 @@
             <label>Propietario
               <select id="property-owner" required></select>
             </label>
+            <div class="form-grid">
+              <label>Tipo de inmueble<input id="property-kind" maxlength="60" placeholder="Apartamento, casa, local…"></label>
+              <label>Área (m²)<input id="property-area_m2" type="number" min="0.01" max="10000000" step="0.01"></label>
+              <label>Habitaciones<input id="property-bedrooms" type="number" min="0" max="999"></label>
+              <label>Baños<input id="property-bathrooms" type="number" min="0" max="999"></label>
+              <label>Parqueaderos<input id="property-parking" type="number" min="0" max="999"></label>
+            </div>
             <label>Descripción
               <textarea id="property-description" rows="3" maxlength="5000"></textarea>
             </label>
@@ -389,6 +396,7 @@
 
       <section id="charge-concept-module" class="panel" hidden>
         <div class="section-head"><h2>Conceptos de cobro</h2></div>
+        <p>Crea aquí el concepto. En Contratos → Gestionar cargos, asígnalo al contrato del inmueble e indica el valor y la frecuencia. Aparecerá en las próximas obligaciones que correspondan.</p>
         <form id="charge-concept-form" class="form-grid">
           <label>Nombre del concepto<input id="charge-concept-name" type="text" minlength="2" maxlength="100" required></label>
           <label>Descripción<textarea id="charge-concept-description" rows="2" maxlength="5000"></textarea></label>

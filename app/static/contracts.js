@@ -120,6 +120,7 @@
 
   async function manageCharges(contract) {
     try {
+      state.concepts = (await api('/charge-concepts')).filter(concept => concept.active);
       const charges = await api(`/contracts/${contract.id}/charges`);
       const current = charges.map(charge => `#${charge.id} ${charge.concept_name || `Concepto ${charge.concept_id}`}: $${charge.amount} · ${charge.recurring ? 'recurrente' : `único (${charge.charge_date || 'sin fecha'})`} · ${charge.enabled ? 'activo' : 'inactivo'}`).join('\n');
       const targetId = Number(window.prompt(`Cargos actuales del contrato #${contract.id}:\n${current || 'Sin cargos'}\n\nIngrese el ID para editar/desactivar o 0 para agregar uno:`));

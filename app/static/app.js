@@ -781,7 +781,7 @@ function renderProperties(page = propertyPage) {
   const search = $('property-search').value.trim().toLocaleLowerCase();
   const filter = $('property-filter').value;
   const visible = properties.filter(property => {
-    const matchesText = `${property.name} ${property.address}`.toLocaleLowerCase().includes(search);
+    const matchesText = `${property.name} ${property.address} ${property.tenant?.name || ''}`.toLocaleLowerCase().includes(search);
     const matchesStatus = filter === 'all' || (filter === 'active' && property.is_active) || (filter === 'inactive' && !property.is_active);
     return matchesText && matchesStatus;
   });
@@ -819,9 +819,18 @@ function renderProperties(page = propertyPage) {
   }
 }
 
+const featureLabels = {kind: 'Tipo', area_m2: 'Área', bedrooms: 'Habitaciones', bathrooms: 'Baños', parking: 'Parqueaderos'};
 function buildPropertyDetail(property) {
   const card = element('article', 'property-detail');
   card.append(element('p', 'property-address', `#${property.id} · ${property.address}`));
+  const tenant = property.tenant;
+  card.append(element('strong', '', tenant ? `Inquilino: ${tenant.name} · Contrato #${tenant.contract_id}` : 'Sin contrato activo'));
+  const features = Object.entries(featureLabels).flatMap(([key, label]) => {
+    const value = property.features?.[key];
+    if (value == null || value === '') return [];
+    return [label + ': ' + (key === 'area_m2' ? value.toLocaleString('es-CO') + ' m²' : value)];
+  });
+  if (features.length) card.append(element('p', 'property-description', features.join(' · ')));
   if (isAdmin()) {
     const owner = owners.find(item => item.id === property.owner_id);
     card.append(element('p', 'property-owner', `Propietario: ${owner ? owner.full_name : `ID ${property.owner_id}`}`));
@@ -894,6 +903,7 @@ function openPropertyEditor(property = null) {
   $('property-form').reset(); $('property-form-error').textContent = '';
   $('property-editor-title').textContent = property ? 'Editar propiedad' : 'Nueva propiedad';
   $('property-name').value = property?.name || '';
+  for (const key of Object.keys(featureLabels)) $('property-' + key).value = property?.features?.[key] ?? '';
   $('property-address').value = property?.address || '';
   $('property-description').value = property?.description || '';
   const select = $('property-owner'); select.replaceChildren();
@@ -913,6 +923,11 @@ function closePropertyEditor() { editingProperty = null; $('property-editor').hi
 $('property-form').addEventListener('submit', async event => {
   event.preventDefault(); $('property-form-error').textContent = '';
   const payload = { name: $('property-name').value.trim(), address: $('property-address').value.trim(), owner_id: Number($('property-owner').value), description: $('property-description').value.trim() || null };
+  payload.features = {};
+  for (const key of Object.keys(featureLabels)) {
+    const value = $('property-' + key).value.trim();
+    payload.features[key] = !value ? null : key === 'kind' ? value : Number(value);
+  }
   try {
     if (editingProperty) await request(`/properties/${editingProperty.id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
     else await request('/properties', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });

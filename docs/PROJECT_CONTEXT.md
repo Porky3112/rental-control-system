@@ -1,5 +1,9 @@
 # Contexto del proyecto
 
+## Propiedades (17-12-2026)
+
+El detalle incluye tipo, área, habitaciones, baños, parqueaderos e inquilino del contrato activo. Los conceptos se asignan como cargos al contrato y se reflejan al generar obligaciones.
+
 ## Medios de pago (17-12-2026)
 
 Ampliación de las fases 3 y 4 sin pasarela bancaria. Administración gestiona destinos globales y el inquilino consulta QR, llave, cuenta o teléfono en Pagar. El recibo indica que el abono ya se registró en la plataforma. Se envía a las direcciones verificadas de inquilino, propietario y administradores activos. La prueba local cubre el recorrido con correo simulado. Falta validar los formatos reales de cada entidad y la entrega externa en la instalación del cliente.
