@@ -1,4 +1,7 @@
+import base64
+from io import BytesIO
 from datetime import datetime, timezone
+from PIL import Image
 from pathlib import Path
 from uuid import uuid4
 
@@ -367,13 +370,68 @@ async def create_contract(data:ContractCreate,db:AsyncSession=Depends(get_db),ac
     await db.refresh(obj)
     return {"id":obj.id}
 
+def channel_qr(value: str | None) -> str | None:
+    if not value:
+        return None
+    try:
+        header, payload = value.split(",", 1)
+        image_type = {"data:image/png;base64": "PNG", "data:image/jpeg;base64": "JPEG"}.get(header)
+        if not image_type:
+            raise ValueError
+        raw = base64.b64decode(payload, validate=True)
+        if len(raw) > 2 * 1024 * 1024:
+            raise ValueError
+        with Image.open(BytesIO(raw), formats=[image_type]) as image:
+            if max(image.size) > 2048 or getattr(image, "is_animated", False):
+                raise ValueError
+            image.load()
+    except (ValueError, OSError, SyntaxError, Image.DecompressionBombError):
+        raise HTTPException(422, "Sube un PNG o JPEG válido, máximo 2 MB y 2048 píxeles por lado")
+    return value
+
+
+async def save_channel(db, actor, channel, data, action):
+    channel.name = data.name
+    channel.instructions = data.instructions
+    channel.destination = data.destination or None
+    channel.qr_image = channel_qr(data.qr_image)
+    if channel.qr_image:
+        channel.image_path = None
+    channel.active = data.active
+    db.add(channel)
+    await db.flush()
+    channel_id = channel.id
+    db.add(AuditEvent(actor_id=actor.id, entity_type="payment_channel", entity_id=str(channel_id),
+                      action=action, details={"active": channel.active, "has_qr": bool(channel.qr_image)}))
+    await db.commit()
+    return {"ok": True, "id": channel_id}
+
+
 @router.post("/payment-channels")
-async def create_channel(data:ChannelCreate,db:AsyncSession=Depends(get_db),_:User=Depends(admin)):
-    obj=PaymentChannel(**data.model_dump()); db.add(obj); await db.commit(); return {"ok":True}
+async def create_channel(data: ChannelCreate, db: AsyncSession = Depends(get_db), actor: User = Depends(admin)):
+    return await save_channel(db, actor, PaymentChannel(), data, "payment_channel.created")
+
+
+@router.put("/payment-channels/{channel_id}")
+async def update_channel(channel_id: int, data: ChannelCreate, db: AsyncSession = Depends(get_db),
+                         actor: User = Depends(admin)):
+    channel = await db.get(PaymentChannel, channel_id)
+    if not channel:
+        raise HTTPException(404, "Medio de pago no encontrado")
+    return await save_channel(db, actor, channel, data, "payment_channel.updated")
+
 
 @router.get("/payment-channels")
-async def channels(db:AsyncSession=Depends(get_db),user:User=Depends(current_user)):
-    rows=(await db.scalars(select(PaymentChannel).where(PaymentChannel.active.is_(True)))).all(); return [{"id":x.id,"name":x.name,"instructions":x.instructions,"image_path":x.image_path} for x in rows]
+async def channels(include_inactive: bool = False, db: AsyncSession = Depends(get_db),
+                   user: User = Depends(current_user)):
+    if include_inactive and user.role not in (Role.ADMIN, Role.SUPER_ADMIN):
+        raise HTTPException(403, "Solo administración puede consultar medios inactivos")
+    query = select(PaymentChannel).order_by(PaymentChannel.id)
+    if not include_inactive:
+        query = query.where(PaymentChannel.active.is_(True))
+    return [{"id": row.id, "name": row.name, "instructions": row.instructions,
+             "destination": row.destination, "qr_image": row.qr_image,
+             "active": row.active, "image_path": row.image_path} for row in await db.scalars(query)]
 
 @router.post("/alert-rules")
 async def create_alert_rule(data:AlertRuleCreate,db:AsyncSession=Depends(get_db),_:User=Depends(admin)):

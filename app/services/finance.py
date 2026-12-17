@@ -194,7 +194,9 @@ async def create_payment_intent(
         subject="Declaración de pago creada",
         body=(
             f"Se registró tu declaración de pago.\nReferencia: {intent.reference}\n"
-            f"Valor total: $ {total}. Realiza la transferencia indicando esa referencia."
+            f"Contrato: {contract.id}\nValor total: $ {total}. "
+            "Esta referencia aún no confirma el pago. Consulta Pagar en la plataforma "
+            "y transfiere el valor exacto indicando la referencia."
         ),
         dedupe_key=f"payment-intent:{intent.id}:created",
     )

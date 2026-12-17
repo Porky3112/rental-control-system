@@ -108,6 +108,8 @@ class PaymentChannel(Base):
     name: Mapped[str]=mapped_column(String(100))
     instructions: Mapped[str]=mapped_column(Text)
     image_path: Mapped[str|None]=mapped_column(String(500))
+    destination: Mapped[str | None] = mapped_column(String(160))
+    qr_image: Mapped[str | None] = mapped_column(Text)
     active: Mapped[bool]=mapped_column(Boolean, default=True)
 class AlertRule(Base):
     __tablename__="alert_rules"

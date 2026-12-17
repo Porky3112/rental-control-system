@@ -73,8 +73,40 @@
         <div class="section-head"><h2>Mi alquiler</h2><button id="tenant-refresh" class="secondary" type="button">Actualizar</button></div>
         <p id="tenant-message" class="message" role="status"></p>
         <div id="tenant-account" class="contract-list"></div>
-        <h3>Canales de pago disponibles</h3>
+      </section>
+
+      <section id="pay-module" class="panel" hidden>
+        <div class="section-head"><h2>Pagar mi alquiler</h2><button id="pay-refresh" class="secondary" type="button">Actualizar</button></div>
+        <p>Selecciona las obligaciones y crea una referencia antes de transferir. Usa el importe exacto e incluye la referencia en el mensaje de tu banco.</p>
+        <button id="pay-choose" type="button">Elegir obligaciones</button>
+        <div id="pay-references" class="contract-list"></div>
+        <p id="pay-status" class="message" role="status"></p>
+        <h3>Medios de pago disponibles</h3>
+        <p>Transfiere desde tu aplicación bancaria y verifica el destinatario. El pago solo queda registrado cuando aparece confirmado aquí. Si ya transferiste, no repitas el pago mientras se revisa.</p>
         <div id="tenant-channels" class="user-list"></div>
+        <p id="pay-mail" class="message"></p>
+      </section>
+
+      <section id="channels-module" class="panel" hidden>
+        <div class="section-head"><h2>Medios de pago</h2><button id="channel-new" type="button">Agregar medio</button></div>
+        <p>Los medios activos se muestran a todos los inquilinos de esta instalación. Verifica el destino y el QR antes de publicarlos.</p>
+        <p id="channel-mail" class="message"></p>
+        <p>El QR indica dónde transferir. La plataforma solo confirma automáticamente si el aviso autenticado del banco coincide con el contrato, la referencia y el importe. Consulta los demás casos en Revisión de pagos.</p>
+        <form id="channel-form" class="editor" hidden>
+          <h3 id="channel-heading">Nuevo medio de pago</h3>
+          <label>Nombre del medio<input name="name" required minlength="2" maxlength="100" list="channel-types" placeholder="Ej. Nequi"></label>
+          <datalist id="channel-types"><option value="Llave Bre-B"></option><option value="Nequi"></option><option value="Bancolombia"></option><option value="QR bancario"></option></datalist>
+          <label>Llave, celular o número de cuenta<input name="destination" maxlength="160" placeholder="Escribe el dato tal como debe copiarlo el inquilino"></label>
+          <label>Titular e instrucciones<textarea name="instructions" rows="3" maxlength="2000" placeholder="Ej. Cuenta de ahorros a nombre de…"></textarea></label>
+          <label>Imagen del QR (PNG o JPEG, hasta 2 MB y 2048 px por lado)<input name="qr" type="file" accept="image/png,image/jpeg"></label>
+          <img id="channel-preview" class="payment-qr" alt="Vista previa del QR" hidden>
+          <button id="channel-remove" type="button" class="secondary" hidden>Quitar imagen</button>
+          <label class="channel-active"><input name="active" type="checkbox" checked> Mostrar a inquilinos</label>
+          <button type="submit">Guardar medio</button>
+          <button type="button" class="secondary" id="channel-cancel">Cancelar</button>
+        </form>
+        <p id="channel-status" role="status" class="message"></p>
+        <div id="channel-list" class="user-list"></div>
       </section>
 
       <section id="obligation-module" class="panel" hidden>
@@ -373,6 +405,7 @@
   </main>
   <script src="/static/modules.js"></script>
   <script src="/static/app.js"></script>
+  <script src="/static/payment-channels.js"></script>
   <script src="/static/cash-flow.js"></script>
   <script src="/static/expenses.js"></script>
   <script src="/static/contracts.js"></script>

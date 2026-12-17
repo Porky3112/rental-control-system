@@ -289,7 +289,7 @@ async function loadTenantAccount() {
   const account = $('tenant-account');
   account.replaceChildren();
   try {
-    const [leases, channels, intents, payments] = await Promise.all([request('/my-account'), request('/payment-channels'), request('/finance/payment-intents'), request('/payments')]);
+    const [leases, intents, payments] = await Promise.all([request('/my-account'), request('/finance/payment-intents'), request('/payments')]);
     if (!leases.length) account.append(element('p', 'empty-state', 'No tienes contratos activos asociados.'));
     leases.forEach(lease => {
       const card = element('article', 'contract-card');
@@ -313,7 +313,6 @@ async function loadTenantAccount() {
       paymentHistory.append(row);
     });
     account.append(paymentHistory);
-    const channelList = $('tenant-channels'); channelList.replaceChildren();
     const declarations = element('div', 'user-list');
     declarations.append(element('h4', '', 'Referencias de pago'));
     if (!intents.length) declarations.append(element('p', 'empty-state', 'Aún no has creado declaraciones de pago.'));
@@ -329,15 +328,6 @@ async function loadTenantAccount() {
       declarations.append(row);
     });
     account.prepend(declarations);
-    if (!channels.length) channelList.append(element('p', 'empty-state', 'La administración aún no ha configurado canales de pago.'));
-    channels.forEach(channel => {
-      const card = element('article', 'user-card');
-      card.append(element('h4', '', channel.name), element('p', 'property-owner', channel.instructions));
-      if (channel.image_path) {
-        const image = element('img', 'property-photo'); image.src = channel.image_path; image.alt = `Información visual de ${channel.name}`; card.append(image);
-      }
-      channelList.append(card);
-    });
     $('tenant-message').textContent = `${leases.length} contrato(s) activo(s).`;
   } catch (error) { $('tenant-message').textContent = error.message; }
 }
@@ -384,8 +374,8 @@ async function refreshObligations() {
           const allocations = [...form.querySelectorAll('input[type="checkbox"]:checked')].map(box => ({ obligation_id:Number(box.dataset.obligationId), amount:Number(form.querySelector(`[data-amount-for="${box.dataset.obligationId}"]`).value) }));
           if (!allocations.length || allocations.some(row => !Number.isFinite(row.amount) || row.amount <= 0)) { $('obligation-message').textContent='Seleccione obligaciones e indique abonos mayores que cero.'; return; }
           try {
-            const intent = await request('/finance/payment-intents', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({contract_id:Number(contractId),allocations})});
-            window.alert(`Declaración creada. Transfiera exactamente $ ${Number(intent.amount).toLocaleString('es-CO')} e incluya la referencia ${intent.reference}.`);
+            await request('/finance/payment-intents', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({contract_id:Number(contractId),allocations})});
+            document.querySelector('[aria-controls="pay-module"]').click();
             await refreshObligations();
             await loadTenantAccount();
           } catch(error) { $('obligation-message').textContent=error.message; }

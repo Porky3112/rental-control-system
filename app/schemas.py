@@ -195,9 +195,18 @@ class PaymentCreate(BaseModel):
 
 
 class ChannelCreate(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
     name: str = Field(min_length=2, max_length=100)
-    instructions: str = Field(min_length=2)
-    image_path: str | None = Field(default=None, max_length=500)
+    instructions: str = Field(default="", max_length=2000)
+    destination: str | None = Field(default=None, max_length=160)
+    qr_image: str | None = Field(default=None, max_length=2800000)
+    active: bool = True
+
+    @model_validator(mode="after")
+    def check_payment_details(self):
+        if not (self.destination or self.qr_image or self.instructions):
+            raise ValueError("Indica una cuenta, llave, teléfono, QR o instrucciones de pago")
+        return self
 
 
 class AlertRuleCreate(BaseModel):

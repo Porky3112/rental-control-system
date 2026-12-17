@@ -147,10 +147,7 @@ async def _cleanup(contract_id, obligation_ids, user_ids, property_id, fingerpri
         await session.commit()
 
 
-def _check_portfolio_in_edge(client, email, property_id, contract_id, reference):
-    """Forward browser requests to the actual FastAPI app and isolated PostgreSQL."""
-    from playwright.sync_api import expect, sync_playwright
-
+def _browser_login(browser, client, email):
     def forward(route):
         request = route.request
         if not request.url.startswith("http://testserver/"):
@@ -163,14 +160,22 @@ def _check_portfolio_in_edge(client, email, property_id, contract_id, reference)
         route.fulfill(status=response.status_code, body=response.content,
                       content_type=response.headers.get("content-type", "text/plain"))
 
+    page = browser.new_page()
+    page.route("**/*", forward)
+    page.goto("http://testserver/")
+    page.fill("#email", email)
+    page.fill("#password", PASSWORD)
+    page.locator("#login-form button").first.click()
+    return page
+
+
+def _check_portfolio_in_edge(client, email, property_id, contract_id, reference):
+    """Forward browser requests to the actual FastAPI app and isolated PostgreSQL."""
+    from playwright.sync_api import expect, sync_playwright
+
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(channel="msedge")
-        page = browser.new_page()
-        page.route("**/*", forward)
-        page.goto("http://testserver/")
-        page.fill("#email", email)
-        page.fill("#password", PASSWORD)
-        page.locator("#login-form button").first.click()
+        page = _browser_login(browser, client, email)
         expect(page.locator("#stats .stat")).to_have_count(3, timeout=15000)
         page.click('[aria-controls="obligation-module"]')
         contract = page.locator("#obligations-list form").filter(has_text=f"Contrato #{contract_id}").first
@@ -641,3 +646,142 @@ async def _record_allowed(fingerprint, contract_id, amount, reference, paid_at, 
             parsed=parsed,
             parse_error=parse_error,
         )
+
+
+
+def test_channel_to_registered_receipt(monkeypatch, tmp_path):
+    import base64
+    from concurrent.futures import ThreadPoolExecutor
+    from unittest.mock import MagicMock
+    from app.models.entities import PaymentChannel
+    from app.services import imap_worker, email_notifications
+    from io import BytesIO
+    from PIL import Image
+    from reportlab.graphics.barcode.qrencoder import QRCode
+    qr = QRCode(3, 1)
+    qr.addData("DEMO - NO REALIZAR TRANSFERENCIAS")
+    qr.make()
+    n = qr.getModuleCount()
+    img = Image.new("1", (n+8, n+8), 1)
+    for y in range(n):
+        for x in range(n):
+            if qr.isDark(y, x):
+                img.putpixel((x+4, y+4), 0)
+    buf = BytesIO()
+    img.resize(((n+8)*10, (n+8)*10), Image.Resampling.NEAREST).save(buf, "PNG")
+    png = buf.getvalue()
+
+    prefix = "channel-" + uuid4().hex
+    client = TestClient(app)
+    admin_email, owner_email, tenant_email, _, cid, obligations, user_ids, prop = _run(_seed(prefix))
+    fingerprints = []
+    monkeypatch.setattr(settings, "receipt_dir", str(tmp_path))
+    monkeypatch.setattr(settings, "email_from_address", "admin@example.com")
+    monkeypatch.setattr(settings, "imap_username", "admin@example.com")
+    monkeypatch.setattr(settings, "imap_host", "mail.invalid")
+    monkeypatch.setattr(settings, "imap_password", type(settings.imap_password)("test-only"))
+    monkeypatch.setattr(settings, "imap_allowed_senders", "bank@example.com")
+    monkeypatch.setattr(settings, "imap_trusted_authserv_id", "mx.example.com")
+    destination = "@DEMO-TEST"
+    data = dict(name=prefix, destination=destination, instructions="Solo prueba",
+                qr_image="data:image/png;base64," + base64.b64encode(png).decode())
+
+    def reconcile():
+        intent = client.get("/api/finance/payment-intents", headers=tenant).json()[0]
+        assert intent["status"] == "pending"
+        mail = EmailMessage()
+        mail["From"] = "bank@example.com"
+        mail["Authentication-Results"] = "mx.example.com; dmarc=pass header.from=example.com"
+        mail.set_content(f"CONTRATO:{cid} IMPORTE:{intent['amount']} REF:{intent['reference']} "
+                         f"FECHA:{datetime.now(timezone.utc).isoformat()}")
+        raw = mail.as_bytes()
+        fingerprints.append(sha256(raw).hexdigest())
+        mailbox = MagicMock()
+        monkeypatch.setattr(imap_worker, "_open_unseen", lambda: (mailbox, [(b"1", raw)]))
+        monkeypatch.setattr(imap_worker, "_mark_seen", mailbox.mark_seen)
+        _run(imap_worker.process_unseen())
+        mailbox.mark_seen.assert_called_once()
+        _run(imap_worker.process_unseen())
+
+    def browser_flow():
+        from playwright.sync_api import expect, sync_playwright
+        with sync_playwright() as pw, ThreadPoolExecutor(max_workers=1) as pool:
+            browser = pw.chromium.launch(channel="msedge")
+            manager = _browser_login(browser, client, admin_email)
+            manager.click('[aria-controls="channels-module"]')
+            manager.click("#channel-new")
+            manager.fill("#channel-form [name=name]", prefix)
+            manager.fill("#channel-form [name=destination]", destination)
+            manager.set_input_files("#channel-form [name=qr]",
+                                    {"name": "demo.png", "mimeType": "image/png", "buffer": png})
+            expect(manager.locator("#channel-preview")).to_be_visible()
+            manager.click("#channel-form [type=submit]")
+            expect(manager.locator("#channel-list")).to_contain_text(prefix)
+            payer = _browser_login(browser, client, tenant_email)
+            payer.click('[aria-controls="pay-module"]')
+            method = payer.locator("#tenant-channels article").filter(has_text=prefix)
+            expect(method).to_contain_text(destination)
+            expect(method.locator("img")).to_be_visible()
+            assert method.locator("img").evaluate("img => img.naturalWidth") > 0
+            payer.click("#pay-choose")
+            payer.locator('#obligations-list input[type="checkbox"]').first.check()
+            payer.locator("#obligations-list button[type=submit]").first.click()
+            expect(payer.locator("#pay-references")).to_contain_text("Pendiente de confirmación")
+            pool.submit(reconcile).result()
+            payer.click("#pay-refresh")
+            expect(payer.locator("#pay-references")).to_contain_text("Pago registrado en la plataforma")
+            expect(payer.locator("#pay-references a")).to_be_visible()
+            browser.close()
+
+    async def cleanup_channel():
+        async with SessionLocal() as db:
+            await db.execute(delete(PaymentChannel).where(PaymentChannel.name == prefix))
+            await db.commit()
+
+    async def messages(payment_id):
+        async with SessionLocal() as db:
+            return list(await db.scalars(select(OutboundEmail).where(
+                OutboundEmail.dedupe_key.like(f"payment:{payment_id}:%"))))
+
+    try:
+        admin, tenant, owner = (_login(client, account) for account in (admin_email, tenant_email, owner_email))
+        path = "/api/payment-channels"
+        for headers in (tenant, owner):
+            assert client.post(path, headers=headers, json=data).status_code == 403
+            assert client.get(path + "?include_inactive=true", headers=headers).status_code == 403
+        assert client.post(path, headers=admin, json={**data, "qr_image": "invalid"}).status_code == 422
+        if os.getenv("CHANNELS_EDGE") == "1":
+            browser_flow()
+        else:
+            assert client.post(path, headers=admin, json=data).status_code == 200
+            created = client.post("/api/finance/payment-intents", headers=tenant, json={
+                "contract_id": cid, "allocations": [{"obligation_id": obligations[0], "amount": "100.00"}]})
+            assert created.status_code == 200
+            reconcile()
+        channel = next(x for x in client.get(path, headers=tenant).json() if x["name"] == prefix)
+        assert channel["qr_image"] == data["qr_image"] and channel["destination"] == destination
+        edit = f"{path}/{channel['id']}"
+        assert client.put(edit, headers=tenant, json=data).status_code == 403
+        assert client.put(edit, headers=admin, json={**data, "active": False}).status_code == 200
+        assert all(x["name"] != prefix for x in client.get(path, headers=tenant).json())
+        payments = client.get("/api/payments", headers=tenant).json()
+        assert len(payments) == 1 and payments[0]["source"] == "imap"
+        payment = payments[0]
+        receipt = client.get(payment["receipt"], headers=owner).content
+        assert receipt.startswith(b"%PDF")
+        smtp = MagicMock()
+        monkeypatch.setattr(email_notifications.smtplib, "SMTP", lambda *a, **kw: smtp)
+        monkeypatch.setattr(settings, "email_smtp_use_ssl", False)
+        for row in _run(messages(payment["id"])):
+            email_notifications._deliver(row)
+        sent = [call.args[0] for call in smtp.send_message.call_args_list]
+        assert len(sent) == 3
+        assert {str(m["To"]) for m in sent} == {
+            f"{prefix}.{role}-reports@example.com" for role in ("tenant", "owner", "admin")}
+        for message in sent:
+            assert message["From"] == settings.imap_username
+            assert "en la plataforma" in message.get_body().get_content()
+            assert next(message.iter_attachments()).get_payload(decode=True) == receipt
+    finally:
+        _run(cleanup_channel())
+        _run(_cleanup(cid, obligations, user_ids, prop, fingerprints, prefix))

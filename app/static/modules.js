@@ -6,6 +6,8 @@
     ['overview', 'Resumen'],
     ['property-module', 'Propiedades'],
     ['tenant-module', 'Mi alquiler'],
+    ['pay-module', 'Pagar'],
+    ['channels-module', 'Medios de pago'],
     ['contract-module', 'Contratos'],
     ['obligation-module', 'Obligaciones'],
     ['portfolio-module', 'Cartera'],
@@ -47,11 +49,15 @@
     button.type = 'button';
     button.textContent = label;
     button.setAttribute('aria-controls', id);
-    button.addEventListener('click', () => open(id));
+    button.addEventListener('click', () => navigate(id));
     menu.append(button);
     observer.observe(document.getElementById(id), {attributes: true, attributeFilter: ['hidden']});
   }
-  select.addEventListener('change', () => open(select.value));
+  function navigate(id) {
+    open(id);
+    window.dispatchEvent(new CustomEvent('ca:module-open', {detail: active}));
+  }
+  select.addEventListener('change', () => navigate(select.value));
   window.addEventListener('ca:session-ended', () => open('overview'));
   sync();
 })();

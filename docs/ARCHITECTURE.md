@@ -1,5 +1,13 @@
 # Arquitectura técnica
 
+## Medios de pago y confirmación de recaudo
+
+`payment_channels` conserva los datos anteriores y añade `destination` y `qr_image` mediante `a80ce615db27`. El destino es texto para conservar ceros iniciales, llaves y teléfonos. La imagen se almacena como URI de datos PNG o JPEG comprobada por Pillow. Se valida el formato, no la identidad del beneficiario ni el contenido bancario del QR. Cada medio es común a toda la instalación.
+
+`POST /api/payment-channels` y `PUT /api/payment-channels/{id}` requieren admin o superadmin y registran el actor en auditoría. `GET /api/payment-channels` lista medios activos a usuarios autenticados. Solo administración puede incluir los inactivos con `include_inactive=true`. El formulario usa `qr_image` para cargar archivos. Las rutas históricas en `image_path` se siguen leyendo en registros existentes.
+
+El módulo Pagar muestra referencias pendientes y el último pago confirmado por referencia. Actualiza la consulta cada 30 segundos mientras está visible. Las transferencias se realizan en la aplicación bancaria. Crear una referencia, copiar la llave o ver el QR no acredita dinero. El servicio financiero registra el pago, asigna los importes y encola las notificaciones antes del commit. El envío SMTP ocurre después en un ciclo independiente. Un fallo de entrega del correo no anula un pago persistido.
+
 ## Navegación de módulos
 
 `app/static/modules.js` mantiene una sola sección activa y sincroniza el menú lateral y el selector móvil. Observa el atributo `hidden` que gestionan los módulos existentes según el perfil y la disponibilidad de datos. El servidor conserva el control de permisos. La sesión vuelve al resumen al salir.

@@ -1,5 +1,13 @@
 # Historial de cambios y validación
 
+## 2026-12-17 — Medios de pago y comprobantes
+
+- Alta, edición, activación y ocultación de medios globales con auditoría. Destino copiable, QR y referencias en Pagar. El texto del recibo distingue el registro en la plataforma de la creación de una referencia. La pantalla administrativa muestra el estado del buzón y del remitente.
+- Backend en `app/models/entities.py`, `app/schemas.py`, `app/routers/admin.py`, `app/routers/finance.py`, `app/services/finance.py` y `app/services/email_notifications.py`. Pillow declarado en `pyproject.toml`. Migración `migrations/versions/a80ce615db27_payment_channel_details.py` aplicada únicamente en PostgreSQL aislado.
+- Interfaz en `app/static/index.html`, `modules.js`, `app.js`, `payment-channels.js` y `styles.css`. Se actualizaron los cinco documentos de continuidad.
+- `tests/integration/test_phase3_finance_http.py` cubre publicación desde Edge, lectura por inquilino, referencia, aviso IMAP simulado duplicado, confirmación única, PDF y tres mensajes con el mismo adjunto mediante SMTP simulado. Prueba dirigida **1 passed, 123 deselected en 19,18 s**. Suite protegida con CHANNELS_EDGE, PHASE5_EDGE y PHASE7_EDGE activos **124 passed en 80,26 s** en revisión `a80ce615db27`.
+- Demo actualizada con dos ejemplos ficticios. Sin pagos reales, envío externo ni despliegue de producción. Siguiente paso para el cliente, contrastar plantillas bancarias anonimizadas y configurar los proveedores en su instalación.
+
 ## 2026-12-16 — Navegación modular y validación de fases 1 a 7
 
 - Cambios estructurales en `app/static/index.html`, `modules.js`, `app.js` y `styles.css`. Una vista activa, navegación por rol, selector móvil y propiedades paginadas con detalle bajo demanda. Sin cambios en backend, migraciones ni despliegue.

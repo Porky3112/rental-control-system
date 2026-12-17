@@ -1,5 +1,13 @@
 # Operación local, pruebas y datos
 
+## Configurar un destino de pago y la confirmación
+
+1. Como administrador o superadministrador, abrir **Medios de pago**, agregar un nombre y completar destino, instrucciones o imagen. Los PNG y JPEG se limitan a 2 MiB y 2048 píxeles por lado. Verificar titular y destino con el banco antes de publicar. Para ocultar un medio, editarlo y desmarcar **Mostrar a inquilinos**.
+2. En la instalación, configurar la misma cuenta administrativa para IMAP, SMTP y remitente. Revisar `IMAP_FOLDER`, `IMAP_ALLOWED_SENDERS`, `IMAP_TRUSTED_AUTHSERV_ID` y `EMAIL_FROM_ADDRESS`. El remitente se configura en el entorno del servidor. Cada usuario debe verificar su dirección en **Correo de reportes**. Para que el administrador reciba copia debe verificar también su dirección como destinatario.
+3. El inquilino entra en **Pagar**, elige obligaciones, crea la referencia y transfiere desde el banco. Incluir la referencia y el valor exacto. Si el banco omite los datos necesarios, consultar **Revisión de pagos** y comprobar el abono en el banco antes de confirmar manualmente.
+4. El analizador actual espera texto con CONTRATO, IMPORTE, REF y FECHA con zona horaria, en ese orden, además de autenticación del remitente. Validar una muestra anonimizada por entidad. Un QR o una llave Bre-B no garantizan que la entidad envíe ese formato. La aplicación no consulta el saldo del banco.
+5. Para la prueba protegida, instalar las dependencias actualizadas, aplicar la migración con `scripts/migrate_phase2_test_db.ps1` si procede y activar `$env:CHANNELS_EDGE='1'` antes de `scripts/run_patch009_integration.ps1`. El buzón y SMTP son simulados. En la demo local el programador está pausado y los ejemplos no sirven para transferencias reales.
+
 ## Validación conjunta de las siete fases
 
 Con Docker, la base de prueba aislada en revisión `b6e12a45fc90`, Playwright y Edge disponibles, ejecutar desde la raíz del proyecto en una sesión de PowerShell.

@@ -141,6 +141,7 @@ async def processing_status(
     """Administrative health summary for bank intake and receipt delivery."""
     from app.core.config import settings
     from app.services.scheduler import scheduler
+    from app.services.email_notifications import delivery_is_configured
     worker = await db.get(ImapWorkerStatus, 1)
     imap_configured = bool(
         settings.imap_host and settings.imap_username
@@ -167,6 +168,10 @@ async def processing_status(
     )).all()
     return {
         "imap_enabled": imap_polling,
+        "bank_auth_configured": bool(settings.imap_trusted_authserv_id.strip()),
+        "smtp_configured": delivery_is_configured(),
+        "same_mailbox": bool(settings.imap_username and settings.imap_username.strip().lower() ==
+                             (settings.email_from_address or settings.email_smtp_username).strip().lower()),
         "imap_configured": imap_configured,
         "imap_polling": imap_polling,
         "imap_status": imap_status,

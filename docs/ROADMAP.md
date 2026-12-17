@@ -14,7 +14,7 @@ Revisión transversal del 16-12-2026 completada. Navegación modular y lista de 
 | 6 | Gastos por propiedad | Implementada y validada | Alta, consulta mensual, comprobante, permisos, anulación y auditoría con PostgreSQL y Edge |
 | 7 | Flujo de caja por propiedad | Cerrada | Consulta mensual, permisos, totales y CSV validados en PostgreSQL y Edge |
 
-La fase 7 es el último bloque funcional definido. Queda pendiente la configuración operativa de cada instalación y la validación de sus proveedores externos antes de operar con datos reales.
+Ampliación de fases 3 y 4 (17-12-2026). Medios de pago configurables y consulta del estado en Pagar. La fase 7 sigue siendo la última fase numerada. Queda pendiente verificar avisos reales anonimizados por entidad, cuenta administrativa y recepción externa de los PDF antes de operar con dinero real.
 
 ## Fase 4 — Recepción automatizada de pagos (cerrada)
 

@@ -145,7 +145,8 @@ async def enqueue_payment_report(
 ) -> None:
     owner = await db.get(User, prop.owner_id)
     body = (
-        f"Pago confirmado para la propiedad {prop.name}.\n"
+        f"Control de Alquileres registró el pago #{payment_id} en la plataforma.\n"
+        f"Propiedad: {prop.name} · Contrato #{contract.id}\n"
         f"Valor: $ {amount}\nReferencia: {reference}\n"
         f"Fecha: {paid_at.isoformat()}\nSe adjunta el recibo PDF."
     )

@@ -1,5 +1,9 @@
 # Contexto del proyecto
 
+## Medios de pago (17-12-2026)
+
+Ampliación de las fases 3 y 4 sin pasarela bancaria. Administración gestiona destinos globales y el inquilino consulta QR, llave, cuenta o teléfono en Pagar. El recibo indica que el abono ya se registró en la plataforma. Se envía a las direcciones verificadas de inquilino, propietario y administradores activos. La prueba local cubre el recorrido con correo simulado. Falta validar los formatos reales de cada entidad y la entrega externa en la instalación del cliente.
+
 ## Navegación modular y revisión de fases 1 a 7 (16-12-2026)
 
 Después de iniciar sesión se abre Resumen. Cada módulo ocupa su propia vista. El menú se adapta al rol y en móvil se utiliza un selector. Propiedades muestra diez filas por página con búsqueda, filtro de estado y detalle desplegable. Cartera y Revisión de pagos se consultan por separado. El propietario accede a Pagos recibidos desde su propio módulo. No cambian las reglas financieras, las rutas de API ni el esquema.
