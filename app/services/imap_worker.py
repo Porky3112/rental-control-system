@@ -9,6 +9,7 @@ import re
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 
+from app.services.installation import mailbox
 from app.core.config import settings
 from app.core.database import SessionLocal
 from app.models.entities import ImapWorkerStatus
@@ -112,7 +113,7 @@ def sender_has_trusted_dmarc_pass(message, sender: str, trusted_authserv_id: str
 def _open_unseen():
     connection = imaplib.IMAP4_SSL(settings.imap_host, settings.imap_port)
     try:
-        connection.login(settings.imap_username, settings.imap_password.get_secret_value())
+        connection.login(mailbox(), settings.imap_password.get_secret_value())
         status, _ = connection.select(settings.imap_folder)
         if status != "OK":
             raise RuntimeError("No se pudo seleccionar la carpeta IMAP")
@@ -146,7 +147,7 @@ def _mark_seen(connection, message_id: bytes) -> None:
 async def process_unseen():
     if not all([
         settings.imap_host,
-        settings.imap_username,
+        mailbox(),
         settings.imap_password.get_secret_value(),
         settings.allowed_senders,
     ]):

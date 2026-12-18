@@ -43,8 +43,8 @@
         <label class="mobile-module">Módulo<select id="module-select"></select></label>
       </aside>
       <div id="module-body">
-      <section id="report-email-module" class="panel">
-        <h2>Correo para reportes y avisos</h2>
+      <section id="report-email-module" class="panel" hidden>
+        <h2>Configuración</h2><h3>Mi correo para reportes y avisos</h3>
         <form id="report-email-form" class="inline-form">
           <label>Gmail o correo destinatario
             <input id="report-email-input" type="email" maxlength="255" autocomplete="email" required>
@@ -52,6 +52,20 @@
           <button type="submit">Guardar y verificar</button>
         </form>
         <p id="report-email-status" class="message" role="status"></p>
+        <div id="company" hidden>
+          <h3>Empresa y comunicaciones</h3>
+          <form id="company-form" class="form-grid">
+            <label>Nombre de la empresa<input name="name" required maxlength="100"></label>
+            <label>Logo PNG o JPEG (2 MB)<input type="file" name="logo" accept="image/png,image/jpeg"></label>
+            <label><input type="checkbox" name="clear"> Quitar logo</label>
+            <label>Lectura de pagos (IMAP)<input type="email" name="inbox"></label>
+            <label>Remitente de avisos (SMTP)<input type="email" name="sender"></label>
+            <label>WhatsApp de la empresa<input name="whatsapp" type="tel" placeholder="+573001234567" pattern="[+][1-9][0-9]{7,14}"></label>
+            <p class="form-wide">Deja los correos vacíos para usar los del servidor. El buzón debe corresponder a la clave IMAP y el remitente debe estar autorizado por SMTP. Si activas un servicio nuevo, reinicia el servidor.</p>
+            <button>Guardar configuración</button>
+          </form>
+          <p id="company-status" role="status"></p>
+        </div>
       </section>
 
       <section id="overview" class="panel current-module">
@@ -111,11 +125,17 @@
 
       <section id="reminders-module" class="panel" hidden>
         <div class="section-head"><h2>Avisos de cobro</h2><button id="rule-new" type="button">Nuevo aviso</button></div>
-        <p>Las reglas se aplican a todos los contratos activos. Solo se avisa al inquilino con correo verificado si queda saldo. Las coincidencias del mismo contrato se agrupan en un correo diario.</p>
-        <p>Con correo configurado y una regla activa, el sistema genera las obligaciones del mes y anticipa las necesarias para avisar antes del vencimiento. La mora se configura por separado en Contratos → Editar.</p>
+        <p>Las reglas se aplican a todos los contratos activos. Solo se envían recordatorios si queda saldo. Se agrupan por contrato, día y canal. El correo debe estar verificado y el teléfono debe incluir el indicativo del país.</p>
+        <p>Con un canal de envío configurado y una regla activa, el sistema genera las obligaciones del mes y anticipa las necesarias para avisar antes del vencimiento. La mora se configura por separado en Contratos → Editar.</p>
         <p id="reminder-health" class="message"></p>
         <form id="rule-form" class="editor" hidden>
           <label>Nombre del aviso<input name="name" required minlength="2" maxlength="120" placeholder="Ej. Recordatorio de vencimiento"></label>
+          <fieldset><legend>Enviar por</legend>
+            <label><input type="checkbox" name="via" value="email" checked> Correo electrónico</label>
+            <label><input type="checkbox" name="via" value="whatsapp"> WhatsApp</label>
+            <label><input type="checkbox" name="via" value="sms"> SMS</label>
+            <small id="mobile-health"></small>
+          </fieldset>
           <label>Cuándo enviar<select name="when">
             <option value="before">Antes del vencimiento</option>
             <option value="due">El día del vencimiento</option>
@@ -133,7 +153,7 @@
       </section>
 
       <section id="obligation-module" class="panel" hidden>
-        <div class="section-head"><h2>Obligaciones mensuales</h2><button id="generate-obligations" type="button" hidden>Generar obligaciones del mes</button></div>
+        <div class="section-head"><h2>Cobros mensuales</h2><button id="generate-obligations" type="button" hidden>Generar obligaciones del mes</button></div>
         <p id="obligation-message" class="message" role="status"></p>
         <div id="obligations-list" class="contract-list"></div>
       </section>
@@ -141,15 +161,27 @@
       <section id="portfolio-module" class="panel" hidden>
         <div class="section-head">
           <h2>Cartera por propiedad</h2>
-          <label>Mes de la obligación
+          <label>Desde
             <input id="portfolio-month" type="month" required>
           </label>
         </div>
+        <div class="toolbar"><label>Hasta (opcional)<input id="portfolio-end" type="month"></label>
+          <label>Buscar<input type="search" id="portfolio-search" placeholder="Inquilino, propiedad, contrato o valor"></label></div>
         <p id="portfolio-status" role="status"></p>
         <div id="portfolio-results"></div>
       </section>
       <section id="finance-review-module" class="panel" hidden>
         <div class="section-head"><h2>Revisión de pagos</h2><button id="finance-review-refresh" class="secondary" type="button">Actualizar</button></div>
+        <details><summary>Registrar pago manual sin referencia previa</summary>
+          <p>Solo para dinero ya recibido. Si hay una referencia pendiente, confirma esa declaración abajo.</p>
+          <form id="manual" class="form-grid">
+            <label class="form-wide">Obligación con saldo disponible<select id="manual-id" required></select></label>
+            <label>Abono en COP<input id="manual-value" type="number" step="0.01" min="0.01" required></label>
+            <label>Fecha y hora local del pago<input type="datetime-local" id="manual-date" required></label>
+            <button>Registrar y generar recibo</button>
+          </form>
+          <p role="status" id="manual-result"></p>
+        </details>
         <label>Estado de avisos bancarios
           <select id="bank-notice-filter" aria-label="Estado de avisos bancarios">
             <option value="pending">Pendientes</option>
@@ -179,6 +211,17 @@
           <label>Propiedad<select id="expense-property"></select></label>
           <label>Mes de pago<input type="month" id="expense-month" required></label>
         </div>
+        <details id="compare-box">
+          <summary>Comparar meses y propiedades</summary>
+          <form id="compare" class="toolbar">
+            <label>Desde<input type="month" required id="cash-from"></label>
+            <label>Hasta<input type="month" required id="cash-to"></label>
+            <label>Propiedades (Ctrl para varias)<select id="cash-ids" multiple size="4"></select></label>
+            <button>Comparar</button>
+          </form>
+          <div id="comparison" role="status"></div>
+        </details>
+        <h3>Detalle mensual de la propiedad seleccionada</h3>
         <div id="cash-stats" class="stats"></div>
         <div class="section-head">
           <h3>Movimientos en COP</h3>
@@ -299,7 +342,7 @@
             <label>Correo electrónico
               <input id="user-email" type="email" required>
             </label>
-            <label>Teléfono
+            <label>Teléfono / WhatsApp (con indicativo de país)
               <input id="user-phone" type="text" maxlength="40">
             </label>
             <label>Rol
@@ -438,6 +481,7 @@
   <script src="/static/modules.js"></script>
   <script src="/static/app.js"></script>
   <script src="/static/payment-channels.js"></script>
+  <script src="/static/installation.js"></script>
   <script src="/static/reminders.js"></script>
   <script src="/static/cash-flow.js"></script>
   <script src="/static/expenses.js"></script>

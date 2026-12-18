@@ -12,6 +12,7 @@ from pathlib import Path
 from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services.installation import sender_address
 from app.core.config import settings
 from app.models.entities import Contract, OutboundEmail, Property, Role, User
 
@@ -21,7 +22,7 @@ BATCH_SIZE = 25
 
 
 def delivery_is_configured() -> bool:
-    sender = settings.email_from_address or settings.email_smtp_username
+    sender = sender_address()
     username = bool(settings.email_smtp_username)
     password = bool(settings.email_smtp_password.get_secret_value())
     return bool(settings.email_smtp_host and sender and username == password)
@@ -231,7 +232,7 @@ async def enqueue_bank_review_notice(
 
 
 def _build_message(row: OutboundEmail) -> EmailMessage:
-    sender = settings.email_from_address or settings.email_smtp_username
+    sender = sender_address()
     message = EmailMessage()
     message["From"] = sender
     message["To"] = row.recipient

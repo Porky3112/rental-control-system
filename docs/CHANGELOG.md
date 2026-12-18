@@ -1,5 +1,13 @@
 # Historial de cambios y validación
 
+## 2026-12-18 — Fase 8, ajustes locales del cliente
+
+- Configuración por rol, marca por instalación, remitente y buzón IMAP separados, avisos multicanal y medios de pago. Indicadores en Propiedades, teléfono identificado como WhatsApp, Contratos oculto en el menú del inquilino.
+- Versiones de PDF firmado independientes de la plantilla, cobros con estado y alertas, pago manual con recibo, eliminación de conceptos sin vínculos, cartera ampliada con búsqueda e intervalo y comparación de caja por meses y propiedades. Detalle de transferencia con valor, concepto y referencia copiables.
+- Archivos de app: core/config.py, schemas.py, routers/{admin,contracts,finance}.py, services/{collection,email_notifications,finance,imap_worker,installation,scheduler}.py, static/{app,cash-flow,contracts,installation,modules,payment-channels,reminders}.js, static/index.html y static/styles.css. También pyproject.toml, tests/integration/test_phase3_finance_http.py y los cinco documentos principales.
+- Suite protegida sobre alquileres_test en 55432, revisión d73be621ac09. Primera pasada 125 correctas. Con Edge se detectó que la carga de perfil ocultaba la vista previa del QR. Tras la corrección, 126 pasaron en 98,03 s con POLISH_EDGE, CHANNELS_EDGE, COLLECTION_EDGE y PHASE5_EDGE. Se ejercitaron el registro manual y recibo, restricciones de acceso, PDF, filtros, caja, configuración, selección de canales y navegación. Demo local reiniciada en 18009, sin despliegue productivo.
+- Pendientes: validar la integración específica de Bybis, SMS, IMAP y SMTP con los proveedores. Sin envíos ni transferencias reales. El QR publicado sigue siendo estático. Siguiente objetivo, emisión y expiración verificables de QR Bre-B con el proveedor y contraste del aviso bancario.
+
 ## 2026-12-17 — Avisos generales, mora y saldos acumulados
 
 - Reglas generales de correo, emisión mensual programada con reglas activas y SMTP, comprobación de saldo antes de entregar y condiciones de mora por obligación nueva. Migración d73be621ac09 solo en PostgreSQL aislado. Sin despliegue ni correo real.

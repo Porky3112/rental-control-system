@@ -3,7 +3,7 @@
   const state = { profile: null, properties: [], tenants: [], concepts: [], contracts: [], editing: null, initializedToken: null };
   const token = () => localStorage.getItem('ca_token');
   const admin = () => state.profile && ['super_admin', 'admin'].includes(state.profile.role);
-  const canView = () => state.profile && ['super_admin', 'admin', 'owner', 'tenant'].includes(state.profile.role);
+  const canView = () => state.profile && ['super_admin', 'admin', 'owner'].includes(state.profile.role);
 
   async function api(path, options = {}) {
     const headers = { ...(options.headers || {}), Authorization: `Bearer ${token()}` };
@@ -35,7 +35,7 @@
     state.initializedToken = token();
     try {
       state.profile = await api('/auth/me');
-      if (!canView()) return;
+      if (!canView()) { $c('contract-module').hidden = true; return; }
       $c('contract-module').hidden = false;
       $c('new-contract').hidden = !admin();
       $c('contract-search').closest('label').hidden = !admin();
@@ -101,6 +101,22 @@
     card.append(node('p', 'property-owner', `Vigencia: ${c.start_date} a ${c.end_date}`));
     card.append(node('p', 'property-owner', `Canon mensual: $ ${Number(c.rent_amount).toLocaleString('es-CO')} · Pago: día ${c.payment_day} · Mes parcial: ${c.proration_mode === 'by_days' ? 'prorrateo por días' : 'mes completo'}`));
     const actions = node('div', 'property-actions');
+    if (admin()) {
+      const file = node('input');
+      file.type = 'file'; file.accept = 'application/pdf'; file.hidden = true;
+      file.onchange = async () => {
+        if (!file.files.length) return;
+        const body = new FormData();
+        body.append('file', file.files[0]);
+        try {
+          await api('/contracts/' + c.id + '/signed', {method:'POST', body});
+          await loadContracts();
+        } catch (error) { window.alert(error.message); }
+        file.value = '';
+      };
+      actions.append(file, actionButton(c.signed_available ? 'Nueva versión firmada' : 'Cargar PDF firmado', 'secondary', () => file.click()));
+    }
+    if (c.signed_available) actions.append(actionButton('Descargar firmado', 'secondary', () => downloadPdf(c.id, true)));
     if (c.document_available) {
       actions.append(actionButton('Descargar PDF', 'secondary', () => downloadPdf(c.id)));
     } else if (admin()) {
@@ -293,11 +309,11 @@
     }
   }
 
-  async function downloadPdf(id) {
+  async function downloadPdf(id, signed = false) {
     try {
-      const blob = await api(`/contracts/${id}/document`);
+      const blob = await api(signed ? `/contracts/${id}/signed` : `/contracts/${id}/document`);
       const url = URL.createObjectURL(blob);
-      const link = node('a'); link.href = url; link.download = `contrato-${id}.pdf`;
+      const link = node('a'); link.href = url; link.download = (signed ? 'firmado-' : '') + `contrato-${id}.pdf`;
       document.body.append(link); link.click(); link.remove(); URL.revokeObjectURL(url);
     } catch (error) { window.alert(error.message); }
   }
@@ -307,6 +323,7 @@
       'contract.created': 'Contrato creado',
       'contract.updated': 'Contrato actualizado',
       'contract.terminated': 'Contrato terminado',
+      'contract.signed_uploaded': 'PDF firmado cargado',
       'contract.document_reconstructed': 'PDF histórico reconstruido'
     };
     return labels[action] || String(action || 'Evento registrado').replace(/[._-]+/g, ' ').replace(/^\w/, c => c.toUpperCase());

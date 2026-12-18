@@ -1,5 +1,11 @@
 # Contexto del proyecto
 
+## Ajustes de presentación y cobro · 18-12-2026
+
+La entrada de administración y propietarios es Propiedades, con los indicadores de Resumen. El inquilino entra a Mi alquiler sin menú Contratos. Configuración reúne el correo personal y, según el rol, los medios de pago y avisos. Solo superadministración cambia la marca por instalación, el buzón lector, el remitente y el número de WhatsApp. El teléfono de usuario debe incluir indicativo para los avisos móviles.
+
+Contratos conserva por separado la plantilla y el último PDF firmado aportado. Revisión de pagos admite abonos manuales de contratos activos sin declaración previa por el saldo libre. Para dinero ya reservado se confirma la declaración existente. La fecha de vencimiento determina la alerta de cobro, independientemente de la gracia para mora. Cartera toma saldos actuales y Caja compara fechas de movimientos.
+
 ## Cobro automatizado (17-12-2026)
 
 Las reglas de correo son generales para todos los contratos activos. La mora es contractual y solo cambia para obligaciones nuevas. Las condiciones anteriores quedan congeladas por obligación. El saldo acumulado suma periodos pendientes sin crear otra deuda por el arrastre. Esta decisión sustituye la descripción histórica que ignoraba la gracia.

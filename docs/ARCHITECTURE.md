@@ -1,5 +1,13 @@
 # Arquitectura técnica
 
+## Fase 8 · 18-12-2026
+
+- La configuración pública de marca y las preferencias privadas de instalación usan un archivo JSON reemplazado atómicamente en el directorio privado de contratos. Un cliente por instalación. Las claves permanecen en la configuración del servidor.
+- Los PDF firmados se validan con pypdf, conservan los bytes recibidos y se versionan en signed por contrato. Un evento de auditoría identifica la última versión. Descarga por administradores o propietario relacionado. El sistema no verifica la validez jurídica ni criptográfica de las firmas.
+- El pago manual reutiliza la reserva con bloqueo del contrato y la confirmación en una transacción. Registra al administrador, imputación, recibo y notificación. Se protege el saldo reservado. Los conceptos con vínculos contractuales se conservan.
+- Cartera filtra las obligaciones del administrador por periodo, titular, propiedad, contrato e importes. La comparación de caja agrupa por mes de Bogotá y propiedad autorizada, sin duplicar ingresos por asignación. Máximo 36 meses por consulta.
+- Las reglas globales admiten correo, WhatsApp y SMS. La cola SMTP conserva su verificación de correo. Mensajería móvil usa un adaptador HTTP con clave de idempotencia por canal, contrato y día. La aceptación del adaptador queda en auditoría y no certifica entrega al teléfono.
+
 ## Automatización de cobros
 
 `d73be621ac09` guarda en `monthly_obligations` la tasa y la gracia de cada emisión. La migración toma la tasa efectiva previa y gracia cero para las obligaciones existentes. No reescribe PDF ni modifica sus importes. Los contratos previos conservan su criterio hasta actualizar expresamente la gracia. Al desactivar recargos la tasa de las nuevas obligaciones es cero.

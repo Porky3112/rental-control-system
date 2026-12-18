@@ -21,6 +21,7 @@
       fields.days.value = Math.abs(rule.days_offset) || 1;
       fields.repeat.value = rule.repeat_every_days;
       fields.active.checked = rule.active;
+      for (const input of fields.via) input.checked = rule.channels.includes(input.value);
     }
     setTiming();
     form.hidden = false;
@@ -38,6 +39,9 @@
         : !health.smtp_configured ? 'Falta configurar el correo de salida.'
         : 'Revisión cada hora entre las 8 y las 20, hora de Bogotá.';
       status.textContent = rules.length ? '' : 'No hay avisos de cobro configurados.';
+      $('mobile-health').textContent = !health.messaging_configured
+        ? 'WhatsApp y SMS sin conexión. Puedes guardar las preferencias, pero no se enviarán mensajes móviles.'
+        : !health.whatsapp_configured ? 'Falta el número de WhatsApp de la empresa.' : 'Conector configurado. Usa números con indicativo internacional.';
       $('rules').replaceChildren();
       for (const rule of rules) {
         const card = element('article', 'user-card');
@@ -46,7 +50,7 @@
           : Math.abs(offset) + (offset < 0 ? ' días antes del vencimiento' : ' días después del vencimiento');
         const button = element('button', 'secondary', 'Editar');
         button.onclick = () => edit(rule);
-        card.append(element('strong', '', rule.name), element('p', '', timing),
+        card.append(element('strong', '', rule.name), element('p', '', timing + ' · ' + rule.channels.join(', ')),
           element('p', '', (rule.active ? 'Activo' : 'Pausado') + ' · ' +
             (rule.repeat_every_days ? 'Cada ' + rule.repeat_every_days + ' días' : 'Una sola vez')), button);
         $('rules').append(card);
@@ -66,7 +70,7 @@
       await request('/alert-rules' + (editing ? '/' + editing : ''), {
         method: editing ? 'PUT' : 'POST', headers: {'Content-Type':'application/json'},
         body: JSON.stringify({name: fields.name.value.trim(), active: fields.active.checked,
-          on_fee_start: when === 'fee', channels: ['email'], repeat_every_days: Number(fields.repeat.value),
+          on_fee_start: when === 'fee', channels: new FormData(form).getAll('via'), repeat_every_days: Number(fields.repeat.value),
           days_offset: fields.days.disabled ? 0 : Number(fields.days.value) * (when === 'before' ? -1 : 1)})
       });
       form.hidden = true;

@@ -91,3 +91,54 @@
     setTimeout(() => URL.revokeObjectURL(url), 60000);
   });
 })();
+
+(() => {
+  const ids = $('cash-ids'), output = $('comparison');
+  let version = 0;
+  function reset() {
+    version++;
+    ids.replaceChildren();
+    output.replaceChildren();
+    $('compare').reset();
+    $('compare-box').open = false;
+  }
+  window.addEventListener('ca:session-ended', reset);
+  window.addEventListener('ca:properties-loaded', () => {
+    reset();
+    ids.append(new Option('Todas las propiedades', '', true, true),
+      ...properties.map(p => new Option(p.name + ' (#' + p.id + ')', p.id)));
+    $('cash-from').value = $('cash-to').value = new Intl.DateTimeFormat('sv-SE',
+      {timeZone:'America/Bogota',year:'numeric',month:'2-digit'}).format(new Date());
+  });
+  $('compare').onsubmit = async event => {
+    event.preventDefault();
+    const current = ++version;
+    const params = new URLSearchParams({start:$('cash-from').value, end:$('cash-to').value});
+    for (const opt of ids.selectedOptions) if (opt.value) params.append('ids', opt.value);
+    output.textContent = 'Consultando…';
+    try {
+      const data = await request('/finance/comparison?' + params);
+      if (current !== version) return;
+      const table = element('table');
+      const head = table.createTHead().insertRow();
+      for (const title of ['Periodo','Propiedad','Ingresos','Gastos','Neto']) head.append(element('th','',title));
+      const body = table.createTBody();
+      const totals = [0,0,0];
+      const money = new Intl.NumberFormat('es-CO',{style:'currency', currency:'COP', minimumFractionDigits:2});
+      for (const item of data) {
+        const row = body.insertRow();
+        row.insertCell().textContent = item.period;
+        row.insertCell().textContent = item.name + ' (#' + item.property_id + ')';
+        [item.income,item.expense,item.net].forEach((value,i) => {
+          row.insertCell().textContent = money.format(value);
+          totals[i] += Math.round(Number(value)*100);
+        });
+      }
+      const footer = table.createTFoot().insertRow();
+      footer.insertCell().colSpan = 2;
+      footer.cells[0].textContent = 'Total';
+      totals.forEach(value => footer.insertCell().textContent = money.format(value/100));
+      output.replaceChildren(table);
+    } catch (error) { if (current === version) output.textContent = error.message; }
+  };
+})();

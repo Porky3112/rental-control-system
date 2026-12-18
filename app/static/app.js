@@ -97,6 +97,7 @@ function logout() {
   token = null;
   currentUser = null;
   properties = [];
+  financeObligations = [];
   owners = [];
   users = [];
   editingUser = null;
@@ -117,7 +118,7 @@ function logout() {
   closePropertyEditor();
   $('stats').replaceChildren();
   $('content').textContent = 'Consultando información...';
-  portfolioVersion++;
+
   $('portfolio-results').replaceChildren();
   $('portfolio-month').value = '';
   $('charge-concept-module').hidden = true;
@@ -146,8 +147,11 @@ $('report-email-form').addEventListener('submit', saveReportEmail);
 $('refresh').addEventListener('click', load);
 $('tenant-refresh').addEventListener('click', loadTenantAccount);
 $('generate-obligations').addEventListener('click', generateObligations);
-$('finance-review-refresh').addEventListener('click', refreshFinanceReview);
-let portfolioVersion = 0;
+$('finance-review-refresh').addEventListener('click', async () => {
+  await refreshObligations();
+  await refreshFinanceReview();
+});
+
 $('portfolio-month').addEventListener('change', refreshPortfolio);
 $('bank-notice-filter').addEventListener('change', refreshFinanceReview);
 $('email-delivery-filter').addEventListener('change', refreshFinanceReview);
@@ -338,12 +342,19 @@ async function refreshObligations() {
   list.replaceChildren();
   try {
     financeObligations = await request('/finance/obligations');
+    if (isAdmin()) {
+      $('manual-id').replaceChildren(new Option('Selecciona un cobro', ''), ...financeObligations
+        .filter(o => o.active_contract && Number(o.available_to_pay) > 0)
+        .map(o => new Option(o.property + ' · ' + o.tenant_name + ' · #' + o.contract_id + ' · ' + o.month + '/' + o.year + ' · $' + o.available_to_pay, o.id)));
+      $('manual-value').value = '';
+      refreshPortfolio();
+    }
     if (!financeObligations.length) list.append(element('p', 'empty-state', 'Aún no hay obligaciones generadas.'));
     const grouped = new Map();
     financeObligations.forEach(item => { if (!grouped.has(item.contract_id)) grouped.set(item.contract_id, []); grouped.get(item.contract_id).push(item); });
     grouped.forEach((items, contractId) => {
       const form = element('form', 'contract-card');
-      form.append(element('h3', '', `${items[0].property} · Contrato #${contractId}`));
+      form.append(element('h3', '', `${items[0].property}${items[0].tenant_name ? ' · ' + items[0].tenant_name : ''} · Contrato #${contractId}`));
       const cents = items.reduce((sum, row) => sum + Math.round(Number(row.total_outstanding) * 100), 0);
       form.append(element('p', '', 'Saldo acumulado de todos los periodos: $ ' +
         (cents / 100).toLocaleString('es-CO', {minimumFractionDigits: 2, maximumFractionDigits: 2})));
@@ -355,6 +366,13 @@ async function refreshObligations() {
           checkbox = document.createElement('input'); checkbox.type = 'checkbox'; checkbox.dataset.obligationId = obligation.id; checkbox.disabled = Number(obligation.available_to_pay) <= 0;
           title.append(checkbox, ` ${String(obligation.month).padStart(2, '0')}/${obligation.year} · vence ${obligation.due_date}`);
         } else title.textContent = `${String(obligation.month).padStart(2, '0')}/${obligation.year} · vence ${obligation.due_date}`;
+        const today = new Intl.DateTimeFormat('sv-SE', {timeZone:'America/Bogota'}).format(new Date());
+        const paid = Number(obligation.total_outstanding) === 0;
+        const overdue = obligation.due_date < today;
+        const state = paid ? 'Pagada · sin saldo' : overdue ? 'Alerta · vencida' :
+          obligation.due_date === today ? 'Alerta · vence hoy' : 'Al día · pendiente de pago';
+        card.append(element('strong', paid ? 'settled' : overdue ? 'overdue' : '', state));
+        if (Number(obligation.reserved_amount)) card.append(element('p', '', 'Referencia pendiente de confirmación'));
         card.append(title, element('p', '', `Capital: $ ${Number(obligation.principal_outstanding).toLocaleString('es-CO')} · Mora: $ ${Number(obligation.late_fee_outstanding).toLocaleString('es-CO')} · Saldo: $ ${Number(obligation.total_outstanding).toLocaleString('es-CO')}`));
         card.append(element('p', '', `Reservado en referencias pendientes: $ ${Number(obligation.reserved_amount).toLocaleString('es-CO')} · Disponible para declarar: $ ${Number(obligation.available_to_pay).toLocaleString('es-CO')}`));
         if (Array.isArray(obligation.details) && obligation.details.length) {
@@ -393,51 +411,50 @@ async function refreshObligations() {
   } catch (error) { $('obligation-message').textContent = error.message; }
 }
 
-async function refreshPortfolio() {
+$('portfolio-end').onchange = refreshPortfolio;
+$('portfolio-search').oninput = refreshPortfolio;
+function refreshPortfolio() {
   if (!isAdmin()) return;
-  const version = ++portfolioVersion;
-  const month = $('portfolio-month').value;
+  const from = $('portfolio-month').value;
+  const end = $('portfolio-end').value || from;
   const status = $('portfolio-status');
   const results = $('portfolio-results');
   results.replaceChildren();
-  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
-    status.textContent = 'Selecciona un mes válido.';
+  if (!from || end < from) {
+    status.textContent = 'Selecciona un intervalo válido.';
     return;
   }
-  status.textContent = 'Consultando cartera…';
-  try {
-    const [year, period] = month.split('-');
-    const data = await request(`/finance/monthly-summary?year=${year}&month=${period}`);
-    if (version !== portfolioVersion || !isAdmin()) return;
-    if (!data.properties.length) {
-      status.textContent = 'No hay obligaciones para este mes.';
-      return;
-    }
-    status.textContent = `Saldo al ${data.as_of}. Incluye pagos confirmados aplicados a este periodo, aunque se hayan recibido después.`;
-    const currency = new Intl.NumberFormat('es-CO', {
-      style: 'currency', currency: 'COP', minimumFractionDigits: 2, maximumFractionDigits: 2
+  const query = $('portfolio-search').value.trim().toLowerCase();
+  const currency = new Intl.NumberFormat('es-CO', {style:'currency', currency:'COP', minimumFractionDigits:2});
+  const keys = ['amount','late_fee_accrued','paid','total_outstanding'];
+  const totals = keys.map(() => 0);
+  const table = element('table');
+  table.setAttribute('aria-label', 'Cartera de ' + from + ' a ' + end);
+  const header = table.createTHead().insertRow();
+  for (const label of ['Propiedad / Inquilino', 'Mes', 'Facturado', 'Mora causada', 'Pagos aplicados', 'Saldo'])
+    header.append(element('th', '', label));
+  const body = table.createTBody();
+  for (const o of financeObligations) {
+    const period = o.year + '-' + String(o.month).padStart(2, '0');
+    if (period < from || period > end) continue;
+    const name = o.property + ' (#' + o.property_id + ') · ' + o.tenant_name + ' · Contrato #' + o.contract_id;
+    const amounts = keys.map(key => currency.format(o[key]));
+    if (![name,period,...amounts,...keys.map(key => o[key])].join(' ').toLowerCase().includes(query)) continue;
+    const row = body.insertRow();
+    row.append(element('th', '', name));
+    row.insertCell().textContent = period;
+    keys.forEach((key,i) => {
+      row.insertCell().textContent = amounts[i];
+      totals[i] += Math.round(Number(o[key])*100);
     });
-    const table = element('table');
-    table.setAttribute('aria-label', 'Cartera de ' + month);
-    const header = table.createTHead().insertRow();
-    for (const label of ['Propiedad', 'Facturado', 'Mora causada', 'Pagos aplicados', 'Saldo']) {
-      header.append(element('th', '', label));
-    }
-    function addRow(section, name, values) {
-      const row = section.insertRow();
-      row.append(element('th', '', name));
-      for (const key of ['billed', 'fees', 'paid', 'outstanding']) {
-        const cell = row.insertCell();
-        cell.textContent = currency.format(values[key]);
-      }
-    }
-    const body = table.createTBody();
-    for (const item of data.properties) addRow(body, `${item.name} (#${item.property_id})`, item);
-    addRow(table.createTFoot(), 'Total', data.totals);
-    results.append(table);
-  } catch (error) {
-    if (version === portfolioVersion) status.textContent = error.message;
   }
+  if (!body.rows.length) { status.textContent = 'No hay obligaciones para estos filtros.'; return; }
+  const foot = table.createTFoot().insertRow();
+  foot.append(element('th','','Total'));
+  foot.insertCell().textContent = body.rows.length;
+  totals.forEach(value => foot.insertCell().textContent = currency.format(value/100));
+  status.textContent = 'Saldos actuales por mes de obligación. Incluye abonos posteriores.';
+  results.append(table);
 }
 
 async function refreshFinanceReview() {
@@ -579,7 +596,17 @@ async function refreshChargeConcepts() {
           await refreshChargeConcepts();
         } catch (error) { window.alert(error.message); }
       });
-      card.append(edit, toggle); list.append(card);
+      const remove = element('button', 'secondary', 'Eliminar');
+      remove.type = 'button';
+      remove.onclick = async () => {
+        if (!confirm('¿Eliminar este concepto sin uso? Si ya está asociado, solo podrás desactivarlo.')) return;
+        try {
+          await request('/charge-concepts/' + concept.id, {method:'DELETE'});
+          await refreshChargeConcepts();
+          $('charge-concept-message').textContent = 'Concepto eliminado.';
+        } catch (error) { $('charge-concept-message').textContent = error.message; }
+      };
+      card.append(edit, toggle, remove); list.append(card);
     });
   } catch (error) { $('charge-concept-message').textContent = error.message; }
 }
@@ -948,3 +975,38 @@ $('property-form').addEventListener('submit', async event => {
 
 showApp();
 handleReportEmailVerification();
+
+$('manual-id').onchange = () => {
+  const item = financeObligations.find(o => String(o.id) === $('manual-id').value);
+  $('manual-value').value = $('manual-value').max = item?.available_to_pay || '';
+};
+$('manual').onsubmit = async event => {
+  event.preventDefault();
+  const item = financeObligations.find(o => String(o.id) === $('manual-id').value);
+  const amount = $('manual-value').value;
+  if (!item || !confirm('¿Confirmas que recibiste $' + amount + ' para ' + item.property + ', contrato #' + item.contract_id + '?')) return;
+  const status = $('manual-result');
+  const submit = event.submitter;
+  submit.disabled = true;
+  try {
+    const result = await request('/finance/manual-payment', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({declaration:{contract_id:item.contract_id, allocations:[{obligation_id:item.id, amount}]},
+        confirmation:{paid_at:new Date($('manual-date').value).toISOString()}})
+    });
+    $('manual').reset();
+    status.textContent = 'Pago registrado. ';
+    const receipt = element('a','button secondary','Descargar recibo PDF');
+    attachReceiptDownload(receipt,result.receipt,result.id);
+    status.append(receipt);
+    await refreshObligations();
+    await refreshFinanceReview();
+  } catch (error) { status.textContent = error.message; }
+  finally { submit.disabled = false; }
+};
+window.addEventListener('ca:session-ended', () => {
+  $('manual').reset();
+  $('manual-id').replaceChildren();
+  $('manual-result').replaceChildren();
+  $('portfolio-search').value = $('portfolio-end').value = '';
+});

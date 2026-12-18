@@ -231,7 +231,7 @@ class AlertRuleCreate(BaseModel):
     @field_validator("channels")
     @classmethod
     def validate_channels(cls, value):
-        if value not in (["email"], ["in_app"]):
+        if value != ["in_app"] and (len(set(value)) != len(value) or not set(value) <= {"email", "whatsapp", "sms"}):
             raise ValueError("Tipo de aviso no válido")
         return value
 

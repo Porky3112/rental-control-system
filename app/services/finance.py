@@ -135,6 +135,7 @@ async def create_payment_intent(
     *,
     data: PaymentIntentCreate,
     tenant: User,
+    manual_actor: User | None = None,
 ) -> PaymentIntent:
     """Reserve selected obligation amounts and issue a unique transfer reference."""
     contract = await db.scalar(
@@ -193,6 +194,11 @@ async def create_payment_intent(
                 amount=amount,
             )
         )
+    if manual_actor:
+        db.add(AuditEvent(actor_id=manual_actor.id, entity_type="payment_intent", entity_id=str(intent.id),
+                          action="payment_intent.manual", details={"contract_id": contract.id}))
+        await db.flush()
+        return intent
     await enqueue_user_email(
         db,
         user=tenant,

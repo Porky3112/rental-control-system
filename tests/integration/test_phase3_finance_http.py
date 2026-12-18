@@ -732,7 +732,7 @@ def test_channel_to_registered_receipt(monkeypatch, tmp_path):
         with sync_playwright() as pw, ThreadPoolExecutor(max_workers=1) as pool:
             browser = pw.chromium.launch(channel="msedge")
             manager = _browser_login(browser, client, admin_email)
-            manager.click('[aria-controls="channels-module"]')
+            manager.click('[aria-controls="report-email-module"]')
             manager.click("#channel-new")
             manager.fill("#channel-form [name=name]", prefix)
             manager.fill("#channel-form [name=destination]", destination)
@@ -890,12 +890,15 @@ def test_collection_calendar_and_new_obligation_terms(monkeypatch):
             with sync_playwright() as pw:
                 browser = pw.chromium.launch(channel="msedge")
                 page = _browser_login(browser, client, admin_email)
-                page.click('[aria-controls="reminders-module"]')
+                page.click('[aria-controls="report-email-module"]')
                 page.click("#rule-new")
                 page.fill("#rule-form [name=name]", prefix)
                 page.fill("#rule-form [name=days]", "3")
+                page.check("#rule-form [value=whatsapp]")
+                page.check("#rule-form [value=sms]")
                 page.click("#rule-form [type=submit]")
                 expect(page.locator("#rules article").filter(has_text=prefix)).to_contain_text("3 días antes")
+                expect(page.locator("#rules article").filter(has_text=prefix)).to_contain_text("email, whatsapp, sms")
                 page.click('[aria-controls="contract-module"]')
                 card = page.locator("#contracts-list article").filter(has_text=prefix).first
                 card.get_by_text("Editar", exact=True).click()
@@ -934,3 +937,83 @@ def test_collection_calendar_and_new_obligation_terms(monkeypatch):
         assert Decimal(feb["fee_rate"]) == 0
     finally:
         _run(cleanup())
+
+
+def test_polish_workflows(tmp_path, monkeypatch):
+    from io import BytesIO
+    from pypdf import PdfWriter
+    monkeypatch.setattr(settings, "contract_dir", str(tmp_path))
+    monkeypatch.setattr(settings, "receipt_dir", str(tmp_path))
+    client = TestClient(app)
+    prefix = "polish-" + uuid4().hex
+    admin, owner, tenant, other, cid, obs, users, pid = _run(_seed(prefix))
+    try:
+        manager = _login(client, admin)
+        reader = _login(client, owner)
+        renter = _login(client, tenant)
+        setup = "/api/installation"
+        assert client.get(setup, headers=renter).status_code == 403
+        assert client.put(setup, headers=manager, data={"name": "Prueba", "whatsapp": "+573001234567",
+                          "sender": "avisos@example.com", "inbox": "pagos@example.com"}).status_code == 200
+        assert client.get("/api/brand").json()["name"] == "Prueba"
+        assert client.get(setup, headers=manager).json()["inbox"] == "pagos@example.com"
+        signed = f"/api/contracts/{cid}/signed"
+        pdf = PdfWriter()
+        pdf.add_blank_page(width=300, height=400)
+        buffer = BytesIO()
+        pdf.write(buffer)
+        files = {"file": ("firmado.pdf", buffer.getvalue(), "application/pdf")}
+        assert client.post(signed, headers=reader, files=files).status_code == 403
+        assert client.post(signed, headers=manager, files=files).status_code == 200
+        assert client.get(signed, headers=reader).content == buffer.getvalue()
+        assert client.get(signed, headers=renter).status_code == 403
+        concepts = "/api/charge-concepts"
+        concept = client.post(concepts, headers=manager, json={"name": prefix}).json()
+        item = concepts + "/" + str(concept["id"])
+        assert client.delete(item, headers=renter).status_code == 403
+        assert client.delete(item, headers=manager).status_code == 200
+        endpoint = "/api/finance/manual-payment"
+        data = {"declaration": {"contract_id": cid, "allocations": [{"obligation_id": obs[0], "amount": "1000.00"}]},
+                "confirmation": {"paid_at": datetime.now(timezone.utc).isoformat()}}
+        assert client.post(endpoint, headers=renter, json=data).status_code == 403
+        result = client.post(endpoint, headers=manager, json=data)
+        assert result.status_code == 200, result.text
+        assert client.get(result.json()["receipt"], headers=renter).content.startswith(b"%PDF")
+        assert client.post(endpoint, headers=manager, json=data).status_code == 409
+        period = today_in_bogota().strftime("%Y-%m")
+        url = f"/api/finance/comparison?start={period}&end={period}&ids={pid}"
+        assert client.get(url, headers=renter).status_code == 403
+        assert Decimal(client.get(url, headers=reader).json()[0]["income"]) == 1000
+        if os.getenv("POLISH_EDGE") == "1":
+            from playwright.sync_api import expect, sync_playwright
+            with sync_playwright() as pw:
+                browser = pw.chromium.launch(channel="msedge")
+                page = _browser_login(browser, client, admin)
+                expect(page.locator("#property-module #overview")).to_be_visible(timeout=15000)
+                page.click('[aria-controls="portfolio-module"]')
+                page.fill("#portfolio-search", prefix)
+                assert page.locator("#portfolio-results").evaluate("e => e.scrollWidth <= e.clientWidth")
+                expect(page.locator("#portfolio-results tbody tr")).to_have_count(1)
+                page.click('[aria-controls="finance-review-module"]')
+                page.click("#finance-review-module details summary")
+                page.select_option("#manual-id", str(obs[1]))
+                page.fill("#manual-date", datetime.now().strftime("%Y-%m-%dT%H:%M"))
+                page.once("dialog", lambda dialog: dialog.accept())
+                page.click("#manual button")
+                expect(page.locator("#manual-result")).to_contain_text("Pago registrado", timeout=15000)
+                page.click('[aria-controls="expenses"]')
+                page.click("#compare-box summary")
+                page.select_option("#cash-ids", str(pid))
+                page.click("#compare button")
+                expect(page.locator("#comparison")).to_contain_text(prefix)
+                page.click('[aria-controls="report-email-module"]')
+                expect(page.locator("#company-form [name=name]")).to_have_value("Prueba")
+                expect(page.locator("#rule-new")).to_be_visible()
+                page.click('[aria-controls="contract-module"]')
+                expect(page.locator("#contracts-list article").filter(has_text=prefix).first).to_contain_text("Descargar firmado")
+                visitor = _browser_login(browser, client, tenant)
+                expect(visitor.locator("#tenant-module")).to_be_visible()
+                expect(visitor.locator('[aria-controls="contract-module"]')).to_be_hidden()
+                browser.close()
+    finally:
+        _run(_cleanup(cid, obs, users, pid, [], prefix))

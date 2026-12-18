@@ -1,5 +1,11 @@
 # Hoja de ruta
 
+## Fase 8 · Ajustes del cliente · 18-12-2026
+
+Bloque local de navegación, marca, contratos firmados, estados de cobro, pagos manuales, conceptos, filtros y avisos por canal. Ver evidencias en CHANGELOG.
+
+Siguiente bloque pendiente de proveedor. Obtener la interfaz real de Bybis y SMS, validar entregas y confirmar los buzones IMAP y SMTP. Para Bre-B falta un mecanismo de emisión de QR con importe, referencia y caducidad verificable. La captura recibida ilustra el resultado visual. Se mantienen los destinos configurados y la referencia única por declaración. No usar la cédula sola como prueba de pago. Validar con avisos bancarios anonimizados antes de activar conciliación real.
+
 17-12-2026. Automatización de cobros con reglas generales, saldo acumulado y mora contractual para nuevas obligaciones. Sigue pendiente validar el envío externo con el proveedor del cliente.
 
 17-12-2026. Ampliación de conciliación validada con correo sintético. Falta contrastar formatos bancarios reales.

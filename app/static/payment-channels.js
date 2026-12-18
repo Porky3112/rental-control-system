@@ -157,7 +157,13 @@
       element('strong', 'payment-destination', '$ ' + Number(intent.amount).toLocaleString('es-CO',
         {minimumFractionDigits: 2, maximumFractionDigits: 2}) + ' COP'),
       element('p', '', 'Referencia: ' + intent.reference));
-    if (!paid) card.append(copyButton('Copiar referencia', intent.reference));
+    if (!paid) {
+      const concept = 'Alquiler · Contrato ' + intent.contract_id + ' · REF ' + intent.reference;
+      card.append(element('p', '', 'Concepto: ' + concept),
+        element('p', '', 'Abre tu app bancaria, usa el medio publicado abajo y verifica el destinatario. Incluye la referencia y confirma el valor exacto.'),
+        copyButton('Copiar referencia', intent.reference), copyButton('Copiar concepto', concept),
+        copyButton('Copiar valor', String(intent.amount)));
+    }
     if (paid && intent.payment_id) {
       const link = element('a', 'button secondary', 'Descargar recibo PDF');
       attachReceiptDownload(link, '/payments/' + intent.payment_id + '/receipt', intent.payment_id);
@@ -183,7 +189,7 @@
         : pending.length ? 'Incluye la referencia de tu obligación en la transferencia.' : 'No tienes referencias pendientes.';
       $('pay-mail').textContent = !currentUser.email_delivery_configured ? 'El envío por correo no está configurado en esta instalación.'
         : currentUser.report_email_verified ? 'Recibirás el PDF por correo cuando se registre el pago.'
-        : 'Verifica tu dirección en Correo de reportes para recibir el PDF.';
+        : 'Verifica tu dirección en Configuración para recibir el PDF.';
     } catch (error) {
       if (current !== revision) return;
       $('tenant-channels').replaceChildren();

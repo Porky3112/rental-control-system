@@ -1,5 +1,10 @@
 from datetime import datetime, timezone
 from pathlib import Path
+from io import BytesIO
+from uuid import uuid4
+from fastapi import UploadFile
+from pypdf import PdfReader
+from app.core.config import settings
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import FileResponse
@@ -239,3 +244,44 @@ async def contract_history(
         }
         for event, actor_name in rows
     ]
+
+
+@router.post("/contracts/{contract_id}/signed")
+async def upload_signed(contract_id: int, file: UploadFile, db: AsyncSession = Depends(get_db),
+                        actor: User = Depends(admin)):
+    if not await db.get(Contract, contract_id):
+        raise HTTPException(404, "Contrato no encontrado")
+    raw = await file.read(10 * 1024 * 1024 + 1)
+    if len(raw) > 10 * 1024 * 1024:
+        raise HTTPException(413, "El máximo es 10 MB")
+    try:
+        pdf = PdfReader(BytesIO(raw))
+        if not raw.startswith(b"%PDF-") or pdf.is_encrypted or not len(pdf.pages):
+            raise ValueError()
+    except Exception:
+        raise HTTPException(422, "Selecciona un PDF válido sin contraseña")
+    version = uuid4().hex
+    folder = Path(settings.contract_dir) / "signed" / str(contract_id)
+    folder.mkdir(parents=True, exist_ok=True)
+    with (folder / f"{version}.pdf").open("xb") as out:
+        out.write(raw)
+    db.add(AuditEvent(actor_id=actor.id, entity_type="contract", entity_id=str(contract_id),
+                      action="contract.signed_uploaded", details={"version": version}))
+    await db.commit()
+    return {"version": version}
+
+
+@router.get("/contracts/{contract_id}/signed")
+async def download_signed(contract_id: int, db: AsyncSession = Depends(get_db),
+                          user: User = Depends(require_roles(Role.ADMIN, Role.SUPER_ADMIN, Role.OWNER))):
+    if not await db.scalar(contract_visibility_statement(user).where(Contract.id == contract_id)):
+        raise HTTPException(404, "Contrato no encontrado")
+    event = await db.scalar(select(AuditEvent).where(
+        AuditEvent.action == "contract.signed_uploaded", AuditEvent.entity_id == str(contract_id)
+    ).order_by(AuditEvent.id.desc()).limit(1))
+    if not event:
+        raise HTTPException(404, "No hay contrato firmado")
+    path = Path(settings.contract_dir) / "signed" / str(contract_id) / (event.details["version"] + ".pdf")
+    if not path.is_file():
+        raise HTTPException(404, "Archivo no disponible")
+    return FileResponse(path, media_type="application/pdf", filename=f"firmado-{contract_id}.pdf")

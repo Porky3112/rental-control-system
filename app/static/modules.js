@@ -3,23 +3,33 @@
   const select = document.getElementById('module-select');
   const body = document.getElementById('module-body');
   const modules = [
-    ['overview', 'Resumen'],
+
     ['property-module', 'Propiedades'],
     ['tenant-module', 'Mi alquiler'],
     ['pay-module', 'Pagar'],
-    ['channels-module', 'Medios de pago'],
+
     ['contract-module', 'Contratos'],
     ['obligation-module', 'Obligaciones'],
-    ['reminders-module', 'Avisos de cobro'],
+
     ['portfolio-module', 'Cartera'],
     ['finance-review-module', 'Revisión de pagos'],
     ['owner-payments', 'Pagos recibidos'],
     ['expenses', 'Caja y gastos'],
     ['charge-concept-module', 'Conceptos de cobro'],
     ['user-module', 'Usuarios'],
-    ['report-email-module', 'Correo de reportes']
+    ['report-email-module', 'Configuración']
   ];
-  let active = 'overview';
+  let active = 'property-module';
+  const settings = document.getElementById('report-email-module');
+  const panels = ['channels-module', 'reminders-module'];
+  for (const id of panels) settings.append(document.getElementById(id));
+  window.addEventListener('ca:session-ready', ({detail}) => {
+    settings.hidden = false;
+    active = detail.profile.role === 'tenant' ? 'tenant-module' : 'property-module';
+    document.getElementById(active).prepend(document.getElementById('overview'));
+    document.getElementById('stats').hidden = active === 'tenant-module';
+    sync();
+  });
 
   function open(id) {
     if (document.getElementById(id).hidden) return;
@@ -41,7 +51,7 @@
       if (!button.hidden) options.push(new Option(button.textContent, id));
     }
     select.replaceChildren(...options);
-    open(document.getElementById(active).hidden ? 'overview' : active);
+    if (!document.getElementById(active).hidden) open(active);
   }
 
   const observer = new MutationObserver(sync);
@@ -56,9 +66,13 @@
   }
   function navigate(id) {
     open(id);
+    if (id === settings.id) for (const panel of panels) {
+      if (!document.getElementById(panel).hidden)
+        window.dispatchEvent(new CustomEvent('ca:module-open', {detail: panel}));
+    }
     window.dispatchEvent(new CustomEvent('ca:module-open', {detail: active}));
   }
   select.addEventListener('change', () => navigate(select.value));
-  window.addEventListener('ca:session-ended', () => open('overview'));
+  window.addEventListener('ca:session-ended', () => { settings.hidden = true; active = 'property-module'; });
   sync();
 })();

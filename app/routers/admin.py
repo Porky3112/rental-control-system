@@ -1,4 +1,7 @@
 import base64
+from fastapi import Form
+from email_validator import EmailNotValidError, validate_email
+from app.services.installation import preferences, save_preferences, relay_ready
 from io import BytesIO
 from datetime import datetime, timezone
 from PIL import Image
@@ -294,7 +297,11 @@ async def delete_property_photo(
 @router.get("/contracts")
 async def list_contracts(db:AsyncSession=Depends(get_db),user:User=Depends(current_user)):
     rows=(await db.scalars(contract_visibility_statement(user))).all()
-    return [{"id":c.id,"property_id":c.property_id,"tenant_id":c.tenant_id,"start_date":c.start_date.isoformat(),"end_date":c.end_date.isoformat(),"rent_amount":str(c.rent_amount),"payment_day":c.payment_day,"proration_mode":c.proration_mode,"apply_grace":c.apply_grace,"grace_days":c.grace_days,"late_fee_enabled":c.late_fee_enabled,"late_fee_type":c.late_fee_type,"late_fee_value":str(c.late_fee_value),"late_fee_daily_rate":str(c.late_fee_daily_rate) if c.late_fee_daily_rate is not None else None,"payment_allocation_order":c.payment_allocation_order,"active":c.active,"document_available":bool(c.document_path)} for c in rows]
+    signed = set((await db.scalars(select(AuditEvent.entity_id).where(
+        AuditEvent.action == "contract.signed_uploaded",
+        AuditEvent.entity_id.in_([str(c.id) for c in rows])
+    ))).all())
+    return [{"signed_available":str(c.id) in signed,"id":c.id,"property_id":c.property_id,"tenant_id":c.tenant_id,"start_date":c.start_date.isoformat(),"end_date":c.end_date.isoformat(),"rent_amount":str(c.rent_amount),"payment_day":c.payment_day,"proration_mode":c.proration_mode,"apply_grace":c.apply_grace,"grace_days":c.grace_days,"late_fee_enabled":c.late_fee_enabled,"late_fee_type":c.late_fee_type,"late_fee_value":str(c.late_fee_value),"late_fee_daily_rate":str(c.late_fee_daily_rate) if c.late_fee_daily_rate is not None else None,"payment_allocation_order":c.payment_allocation_order,"active":c.active,"document_available":bool(c.document_path)} for c in rows]
 
 @router.get("/contracts/{contract_id}")
 async def get_contract(contract_id:int,db:AsyncSession=Depends(get_db),user:User=Depends(current_user)):
@@ -457,7 +464,7 @@ async def create_alert_rule(data: AlertRuleCreate, db: AsyncSession = Depends(ge
 @router.get("/alert-rules")
 async def list_rules(db: AsyncSession = Depends(get_db), _: User = Depends(admin)):
     return [rule for rule in await db.scalars(select(AlertRule).order_by(AlertRule.id))
-            if "email" in rule.channels]
+            if set(rule.channels) & {"email", "whatsapp", "sms"}]
 
 
 @router.put("/alert-rules/{rule_id}")
@@ -562,3 +569,69 @@ async def my_account(db:AsyncSession=Depends(get_db),user:User=Depends(current_u
         payments=(await db.scalars(select(Payment).where(Payment.contract_id==c.id).order_by(Payment.paid_at.desc()))).all()
         result.append({"contract_id":c.id,"property":prop.name,"address":prop.address,"rent":str(c.rent_amount),"due_day":c.payment_day,"end_date":c.end_date.isoformat(),"photos":prop.photos,"payments":[{"id":p.id,"amount":str(p.amount),"paid_at":p.paid_at.isoformat(),"reference":p.reference,"receipt":f"/api/payments/{p.id}/receipt"} for p in payments]})
     return result
+
+
+@router.delete("/charge-concepts/{concept_id}")
+async def remove_concept(concept_id: int, db: AsyncSession = Depends(get_db), actor: User = Depends(admin)):
+    concept = await db.get(ChargeConcept, concept_id, with_for_update=True)
+    if not concept:
+        raise HTTPException(404, "Concepto no encontrado")
+    if await db.scalar(select(ContractCharge.id).where(ContractCharge.concept_id == concept_id)):
+        raise HTTPException(409, "Este concepto pertenece a un contrato. Desactívalo para conservar su historial.")
+    db.add(AuditEvent(actor_id=actor.id, entity_type="charge_concept", entity_id=str(concept_id),
+                      action="charge_concept.deleted", details={"name": concept.name}))
+    await db.delete(concept)
+    try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        raise HTTPException(409, "El concepto tiene registros asociados.")
+    return {"deleted": True}
+
+
+@router.get("/brand")
+def brand():
+    data = preferences()
+    return {"name": data.get("name") or settings.app_name, "logo": data.get("logo")}
+
+
+@router.get("/installation")
+def installation(_: User = Depends(require_roles(Role.SUPER_ADMIN))):
+    data = preferences()
+    return {**brand(), "inbox": data.get("inbox", ""), "sender": data.get("sender", ""),
+            "whatsapp": data.get("whatsapp", ""), "relay": relay_ready(),
+            "default_inbox": settings.imap_username, "default_sender": settings.email_from_address}
+
+
+@router.put("/installation")
+async def configure_installation(name: str = Form(min_length=1, max_length=100),
+                                 inbox: str = Form(""), sender: str = Form(""),
+                                 whatsapp: str = Form("", pattern=r"^(?:[+][1-9][0-9]{7,14})?$"),
+                                 logo: UploadFile | None = None, clear: bool = Form(False),
+                                 actor: User = Depends(require_roles(Role.SUPER_ADMIN))):
+    if not name.strip():
+        raise HTTPException(422, "Escribe el nombre de la empresa")
+    data = {"name": name.strip(), "whatsapp": whatsapp, "updated_by": actor.id}
+    for key, value in (("inbox", inbox), ("sender", sender)):
+        try:
+            data[key] = validate_email(value, check_deliverability=False).normalized if value else ""
+        except EmailNotValidError:
+            raise HTTPException(422, "Correo no válido")
+    if not clear:
+        data["logo"] = preferences().get("logo")
+        if logo and logo.filename:
+            raw = await logo.read(2097153)
+            try:
+                if len(raw) > 2097152:
+                    raise ValueError()
+                with Image.open(BytesIO(raw), formats=["PNG", "JPEG"]) as image:
+                    if image.width * image.height > 8000000:
+                        raise ValueError()
+                    image.thumbnail((256, 256))
+                    output = BytesIO()
+                    image.convert("RGBA").save(output, format="PNG")
+                data["logo"] = "data:image/png;base64," + base64.b64encode(output.getvalue()).decode()
+            except (ValueError, OSError, Image.DecompressionBombError):
+                raise HTTPException(422, "Usa un PNG o JPEG de hasta 2 MB y 8 megapíxeles")
+    save_preferences(data)
+    return brand()

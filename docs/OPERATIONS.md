@@ -1,5 +1,13 @@
 # Operación local, pruebas y datos
 
+## Fase 8 · Configuración por instalación · 18-12-2026
+
+Actualizar dependencias de pyproject.toml, mantener privado y respaldar el directorio de contratos, incluidos installation.json y signed. No requiere nueva migración. PDF sin contraseña hasta 10 MB. Logo PNG/JPEG de hasta 2 MB y 8 megapíxeles. Configurar las direcciones en Configuración con superadministración. IMAP usa el usuario indicado y la clave de servidor. SMTP conserva su usuario de autenticación y debe permitir el remitente elegido. Los campos vacíos restauran los valores del entorno. Reiniciar al habilitar una tarea antes inactiva.
+
+Para mensajería externa se requiere un adaptador HTTPS de confianza configurado mediante MESSAGING_RELAY_URL y MESSAGING_RELAY_TOKEN en el servidor. El adaptador recibe POST JSON con channel (whatsapp o sms), from (número de WhatsApp o null para SMS), to internacional y text. Debe autenticar Bearer, deduplicar Idempotency-Key y responder 2xx solo al aceptar. Usar números autorizados en formato internacional. Confirmar previamente proveedor, tarifas y entrega. Sin adaptador no hay envíos móviles. Revisar en auditoría collection.accepted, collection.invalid_phone, collection.unconfigured y collection.failed. El modo de prueba mantiene el programador pausado.
+
+Para repetir los recorridos de Edge activar POLISH_EDGE, CHANNELS_EDGE, COLLECTION_EDGE y PHASE5_EDGE con valor 1 antes de ejecutar el script protegido de integración.
+
 ## Avisos de cobro y mora
 
 En Avisos de cobro, administración crea o pausa reglas generales antes, el día o después del vencimiento, o al iniciar la mora. Cero en repetición indica un único aviso por obligación. Por ejemplo, tres días antes de un vencimiento el día 5 corresponde al día 2. El primer día con recargo se determina por el contrato. No configurar un porcentaje sin acordarlo con las partes.

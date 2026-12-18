@@ -5,10 +5,11 @@ from decimal import Decimal
 import os
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import Date, cast, func, literal, select, union_all
+from sqlalchemy import Date, cast, func, literal, literal_column, select, union_all
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
+from app.services.installation import mailbox, sender_address, relay_ready, preferences
 from app.dependencies import current_user, require_roles
 from app.models.entities import (
     AuditEvent,
@@ -145,7 +146,7 @@ async def processing_status(
     from app.services.email_notifications import delivery_is_configured
     worker = await db.get(ImapWorkerStatus, 1)
     imap_configured = bool(
-        settings.imap_host and settings.imap_username
+        settings.imap_host and mailbox()
         and settings.imap_password.get_secret_value() and settings.allowed_senders
     )
     imap_polling = scheduler.running and any(
@@ -171,8 +172,9 @@ async def processing_status(
         "imap_enabled": imap_polling,
         "bank_auth_configured": bool(settings.imap_trusted_authserv_id.strip()),
         "smtp_configured": delivery_is_configured(),
-        "same_mailbox": bool(settings.imap_username and settings.imap_username.strip().lower() ==
-                             (settings.email_from_address or settings.email_smtp_username).strip().lower()),
+        "same_mailbox": bool(mailbox() and mailbox().strip().lower() == sender_address().strip().lower()),
+        "messaging_configured": relay_ready(),
+        "whatsapp_configured": relay_ready() and bool(preferences().get("whatsapp")),
         "imap_configured": imap_configured,
         "imap_polling": imap_polling,
         "imap_status": imap_status,
@@ -284,6 +286,11 @@ async def financial_obligations(
             )
         )
     ).all()
+    names = {}
+    if user.role in {Role.ADMIN, Role.SUPER_ADMIN}:
+        names = dict((await db.execute(select(User.id, User.full_name).where(
+            User.id.in_({contract.tenant_id for _, contract, _ in rows})
+        ))).all())
     legacy_counts = {}
     result = []
     for obligation, contract, prop in rows:
@@ -301,6 +308,10 @@ async def financial_obligations(
                 "due_date": obligation.due_date.isoformat(),
                 "amount": str(obligation.amount),
                 "details": obligation.details,
+                "property_id": prop.id,
+                "tenant_name": names.get(contract.tenant_id),
+                "paid": str(balance["paid"]),
+                "active_contract": contract.active,
                 "principal_outstanding": str(balance["principal_outstanding"]),
                 "late_fee_accrued": str(balance["late_fee_accrued"]),
                 "late_fee_outstanding": str(balance["late_fee_outstanding"]),
@@ -665,3 +676,55 @@ async def allocate_legacy_payment(
     )
     await db.commit()
     return {"payment_id": payment.id, "allocated": str(total)}
+
+
+@router.post("/manual-payment")
+async def manual_payment(declaration: PaymentIntentCreate, confirmation: PaymentIntentConfirm,
+                         db: AsyncSession = Depends(get_db), actor: User = Depends(admin)):
+    if confirmation.paid_at > datetime.now(timezone.utc):
+        raise HTTPException(422, "El pago no puede tener una fecha futura")
+    contract = await db.get(Contract, declaration.contract_id)
+    if not contract:
+        raise HTTPException(404, "Contrato no encontrado")
+    tenant = await db.get(User, contract.tenant_id)
+    intent = await create_payment_intent(db, data=declaration, tenant=tenant, manual_actor=actor)
+    payment = await confirm_payment_intent(db, intent=intent, paid_at=confirmation.paid_at,
+                                           actor=actor, source="manual", external_id=f"intent-{intent.reference}")
+    return {"id": payment.id, "receipt": f"/api/payments/{payment.id}/receipt"}
+
+
+@router.get("/comparison")
+async def compare_cash(start: str = Query(pattern=r"^[0-9]{4}-(0[1-9]|1[0-2])$"),
+                       end: str = Query(pattern=r"^[0-9]{4}-(0[1-9]|1[0-2])$"),
+                       ids: list[int] = Query(default=[]), db: AsyncSession = Depends(get_db),
+                       user: User = Depends(require_roles(Role.SUPER_ADMIN, Role.ADMIN, Role.OWNER))):
+    first, last = [int(v[:4])*12 + int(v[5:])-1 for v in (start, end)]
+    if not 1900*12 <= first <= last < 9999*12 or last-first >= 36:
+        raise HTTPException(422, "Selecciona entre 1 y 36 meses consecutivos")
+    props = select(Property.id, Property.name)
+    if user.role == Role.OWNER:
+        props = props.where(Property.owner_id == user.id)
+    if ids:
+        props = props.where(Property.id.in_(ids))
+    names = dict((await db.execute(props.order_by(Property.name, Property.id))).all())
+    begin = datetime(first//12, first%12+1, 1, tzinfo=BOGOTA)
+    stop = datetime((last+1)//12, (last+1)%12+1, 1, tzinfo=BOGOTA)
+    income = select(Contract.property_id, func.to_char(func.timezone(BOGOTA.key, Payment.paid_at), "YYYY-MM"),
+                    func.sum(Payment.amount)).join(Payment, Payment.contract_id == Contract.id).where(
+        Contract.property_id.in_(names.keys()), Payment.status == PaymentStatus.PAID,
+        Payment.paid_at >= begin, Payment.paid_at < stop).group_by(Contract.property_id, literal_column("2"))
+    expense = select(PropertyExpense.property_id, func.to_char(PropertyExpense.paid_on, "YYYY-MM"),
+                     func.sum(PropertyExpense.amount)).where(
+        PropertyExpense.property_id.in_(names.keys()), PropertyExpense.void_reason.is_(None),
+        PropertyExpense.paid_on >= begin.date(), PropertyExpense.paid_on < stop.date()
+    ).group_by(PropertyExpense.property_id, literal_column("2"))
+    received = {(i, p): v for i, p, v in await db.execute(income)}
+    spent = {(i, p): v for i, p, v in await db.execute(expense)}
+    result = []
+    for index in range(first, last+1):
+        period = f"{index//12:04}-{index%12+1:02}"
+        for pid, name in names.items():
+            inc, cost = received.get((pid, period), 0), spent.get((pid, period), 0)
+            result.append(dict(period=period, property_id=pid, name=name, income=str(inc),
+                               expense=str(cost), net=str(inc-cost)))
+    return result

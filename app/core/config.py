@@ -16,6 +16,8 @@ class Settings(BaseSettings):
     public_base_url: str = "http://127.0.0.1:8000"
     bootstrap_admin_email: str = "admin@example.com"
     bootstrap_admin_password: SecretStr = SecretStr("ChangeThisPassword123!")
+    messaging_relay_url: str = ""
+    messaging_relay_token: SecretStr = SecretStr("")
     imap_host: str = ""
     imap_port: int = Field(default=993, ge=1, le=65535)
     imap_username: str = ""
