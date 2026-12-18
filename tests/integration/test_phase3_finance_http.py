@@ -1014,6 +1014,12 @@ def test_polish_workflows(tmp_path, monkeypatch):
                 visitor = _browser_login(browser, client, tenant)
                 expect(visitor.locator("#tenant-module")).to_be_visible()
                 expect(visitor.locator('[aria-controls="contract-module"]')).to_be_hidden()
+                visitor.click('[aria-controls="report-email-module"]')
+                expect(visitor.locator("#profile-name")).to_have_text("Finance Tenant")
+                expect(visitor.locator("#profile-role")).to_have_text("Inquilino")
+                expect(visitor.locator("#profile-email")).to_have_text(tenant)
+                expect(visitor.locator("#profile-date")).not_to_have_text("Sin fecha registrada")
+                expect(visitor.locator("#my-profile input, #my-profile [contenteditable]")).to_have_count(0)
                 browser.close()
     finally:
         _run(_cleanup(cid, obs, users, pid, [], prefix))

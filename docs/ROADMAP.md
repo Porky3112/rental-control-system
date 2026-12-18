@@ -1,5 +1,9 @@
 # Hoja de ruta
 
+## 2026-12-18 — Mi perfil
+
+Perfil de consulta incorporado. El siguiente objetivo sigue siendo validar los proveedores externos de mensajería y QR.
+
 ## Fase 8 · Ajustes del cliente · 18-12-2026
 
 Bloque local de navegación, marca, contratos firmados, estados de cobro, pagos manuales, conceptos, filtros y avisos por canal. Ver evidencias en CHANGELOG.

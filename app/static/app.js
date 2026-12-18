@@ -96,6 +96,7 @@ function showApp() {
 function logout() {
   token = null;
   currentUser = null;
+  document.querySelectorAll('#my-profile dd').forEach(field => field.textContent = '');
   properties = [];
   financeObligations = [];
   owners = [];
@@ -186,6 +187,7 @@ async function load() {
     currentUser = profile;
     window.dispatchEvent(new CustomEvent('ca:session-ready', { detail: { profile } }));
     $('welcome').textContent = `${profile.full_name} · ${profile.role}`;
+    renderProfile(profile);
     renderReportEmail(profile);
     $('user-module').hidden = !isAdmin();
     $('tenant-module').hidden = profile.role !== 'tenant';
@@ -234,6 +236,16 @@ async function load() {
     }
     $('content').textContent = error.message;
   }
+}
+
+function renderProfile(profile) {
+  const roles = {super_admin:'Superadministrador', admin:'Administrador', owner:'Propietario', tenant:'Inquilino'};
+  $('profile-name').textContent = profile.full_name;
+  $('profile-role').textContent = roles[profile.role];
+  $('profile-email').textContent = profile.email;
+  $('profile-date').textContent = profile.joined_on
+    ? new Intl.DateTimeFormat('es-CO', {dateStyle:'long', timeZone:'UTC'}).format(new Date(profile.joined_on))
+    : 'Sin fecha registrada';
 }
 
 function renderReportEmail(profile) {

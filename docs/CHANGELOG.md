@@ -1,5 +1,9 @@
 # Historial de cambios y validación
 
+## 2026-12-18 — Mi perfil
+
+Perfil sin edición con nombre, rol, correo de acceso y fecha de alta en Bogotá. GET /api/auth/me incorpora joined_on. Cambios en app/routers/auth.py, app/static/{app.js,index.html,styles.css}, tests/test_phase2_property_management_api.py y tests/integration/test_phase3_finance_http.py. Suite protegida filtrada con POLISH_EDGE en alquileres_test, 2 aprobadas y 124 deseleccionadas en 22,90 s. Se comprobó el cambio de día UTC y la vista del inquilino en Edge. Demo local reiniciada, sin migración ni despliegue productivo. Pendiente integración externa de fase 8.
+
 ## 2026-12-18 — Fase 8, ajustes locales del cliente
 
 - Configuración por rol, marca por instalación, remitente y buzón IMAP separados, avisos multicanal y medios de pago. Indicadores en Propiedades, teléfono identificado como WhatsApp, Contratos oculto en el menú del inquilino.

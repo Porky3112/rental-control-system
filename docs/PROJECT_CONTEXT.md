@@ -1,5 +1,9 @@
 # Contexto del proyecto
 
+## 2026-12-18 — Mi perfil
+
+Configuración → Mi perfil muestra los datos de la sesión en solo lectura para los cuatro roles. La fecha corresponde al alta de la cuenta en Colombia. El correo de reportes sigue separado.
+
 ## Ajustes de presentación y cobro · 18-12-2026
 
 La entrada de administración y propietarios es Propiedades, con los indicadores de Resumen. El inquilino entra a Mi alquiler sin menú Contratos. Configuración reúne el correo personal y, según el rol, los medios de pago y avisos. Solo superadministración cambia la marca por instalación, el buzón lector, el remitente y el número de WhatsApp. El teléfono de usuario debe incluir indicativo para los avisos móviles.

@@ -1,3 +1,4 @@
+from datetime import datetime
 from types import SimpleNamespace
 
 from fastapi import FastAPI
@@ -47,6 +48,7 @@ def test_authenticated_profile_returns_role_and_identity():
         id=12,
         email="admin@example.com",
         full_name="Admin Test",
+        created_at=datetime(2026, 12, 18, 3),
         role=Role.ADMIN,
         is_active=True,
         report_email=None,
@@ -61,6 +63,7 @@ def test_authenticated_profile_returns_role_and_identity():
         "id": 12,
         "email": "admin@example.com",
         "full_name": "Admin Test",
+        "joined_on": "2026-12-17",
         "role": "admin",
         "is_active": True,
         "report_email": None,

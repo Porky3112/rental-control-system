@@ -1,5 +1,6 @@
 import secrets
 from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordRequestForm
@@ -63,10 +64,14 @@ async def swagger_token(
 @router.get("/me")
 async def get_current_user_profile(user: User = Depends(current_user)):
     """Return the minimum authenticated profile needed by the web interface."""
+    created = user.created_at
+    if created.tzinfo is None:
+        created = created.replace(tzinfo=timezone.utc)
     return {
         "id": user.id,
         "email": user.email,
         "full_name": user.full_name,
+        "joined_on": created.astimezone(ZoneInfo("America/Bogota")).date(),
         "role": user.role.value,
         "is_active": user.is_active,
         "report_email": user.report_email,

@@ -44,7 +44,18 @@
       </aside>
       <div id="module-body">
       <section id="report-email-module" class="panel" hidden>
-        <h2>Configuración</h2><h3>Mi correo para reportes y avisos</h3>
+        <h2>Configuración</h2>
+        <section id="my-profile" aria-labelledby="profile-title">
+          <h3 id="profile-title">Mi perfil</h3>
+          <dl>
+            <div><dt>Nombre completo</dt><dd id="profile-name"></dd></div>
+            <div><dt>Rol</dt><dd id="profile-role"></dd></div>
+            <div><dt>Correo de acceso</dt><dd id="profile-email"></dd></div>
+            <div><dt>Cuenta creada el</dt><dd id="profile-date"></dd></div>
+          </dl>
+          <small>Datos de solo lectura. Cambiar el correo de reportes no modifica tu cuenta ni tus contratos.</small>
+        </section>
+        <h3>Mi correo para reportes y avisos</h3>
         <form id="report-email-form" class="inline-form">
           <label>Gmail o correo destinatario
             <input id="report-email-input" type="email" maxlength="255" autocomplete="email" required>
