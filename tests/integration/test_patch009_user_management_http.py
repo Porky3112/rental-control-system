@@ -167,7 +167,7 @@ def _create(client, headers, prefix, role, **extra):
         json={
             "email": f"{prefix}.{role}.example@example.com",
             "full_name": f"PATCH009 {role.title()}",
-            "password": PASSWORD,
+            "password": PASSWORD, "whatsapp": "+573000000001",
             "role": role,
             **extra,
         },
@@ -175,12 +175,22 @@ def _create(client, headers, prefix, role, **extra):
     return response
 
 
-def test_authenticated_creation_permissions_filters_and_listing(client, identities):
+def test_authenticated_creation_permissions_filters_and_listing(client, identities, monkeypatch, tmp_path):
+    from app.core.config import settings
+    monkeypatch.setattr(settings, "contract_dir", str(tmp_path))
     prefix = identities["prefix"]
     super_headers = identities["super"]
     admin_headers = identities["admin"]
 
+    config = client.get("/api/installation", headers=admin_headers).json()
+    assert client.put("/api/installation", headers=admin_headers, data={
+        "name": config["name"], "sender": "sender@example.com", "inbox": "bank@example.com"
+    }).status_code == 200
+    assert client.get("/api/installation", headers=super_headers).json()["sender"] == "sender@example.com"
+    assert client.put("/api/installation", headers=admin_headers, data={"name": "Other"}).status_code == 403
+    assert client.post("/api/installation/whatsapp/pair", headers=admin_headers).status_code == 403
     created_by_super = {}
+    assert _create(client, super_headers, prefix, "tenant", whatsapp=None).status_code == 422
     for role in ("owner", "tenant", "admin", "super_admin"):
         response = _create(client, super_headers, f"{prefix}.{role}", role)
         assert response.status_code == 200, response.text
@@ -267,7 +277,7 @@ def test_contact_identity_duplicates_masking_and_audit_persist(client, identitie
         json={
             "email": first.json()["email"],
             "full_name": "Duplicate Email Owner",
-            "password": PASSWORD,
+            "password": PASSWORD, "whatsapp": "+573000000001",
             "role": "owner",
         },
     )
@@ -466,7 +476,7 @@ def test_concurrent_duplicate_email_is_rejected_and_rolled_back(client, identiti
     payload = {
         "email": email,
         "full_name": "PATCH009 Concurrent Owner",
-        "password": PASSWORD,
+        "password": PASSWORD, "whatsapp": "+573000000001",
         "role": "owner",
     }
 

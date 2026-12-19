@@ -33,6 +33,7 @@ class ReportEmailVerify(BaseModel):
 
 
 class UserCreate(BaseModel):
+    whatsapp: str = Field(pattern=r"^\+[1-9][0-9]{7,14}$")
     email: EmailStr
     full_name: str = Field(min_length=2, max_length=160)
     password: str = Field(min_length=12, max_length=72)
@@ -231,7 +232,7 @@ class AlertRuleCreate(BaseModel):
     @field_validator("channels")
     @classmethod
     def validate_channels(cls, value):
-        if value != ["in_app"] and (len(set(value)) != len(value) or not set(value) <= {"email", "whatsapp", "sms"}):
+        if value != ["in_app"] and (len(set(value)) != len(value) or not set(value) <= {"email", "whatsapp"}):
             raise ValueError("Tipo de aviso no válido")
         return value
 

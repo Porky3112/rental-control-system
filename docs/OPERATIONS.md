@@ -1,5 +1,13 @@
 # Operación local, pruebas y datos
 
+## 2026-12-19 — Preferencias de entrega y Baileys
+
+Reemplaza las instrucciones anteriores de SMS y adaptador HTTP. En Linux instalar Node 24 y pnpm 11, ejecutar pnpm --dir whatsapp install --prod --frozen-lockfile --ignore-scripts y usar un solo proceso de aplicación por instalación. Dockerfile incorpora Node y las dependencias. Antes del despliegue respaldar datos y aplicar las migraciones b716ae812cd9 y c63101b7a901 en el entorno autorizado. Mantener privado, persistente y fuera del repositorio el subdirectorio .whatsapp de CONTRACT_DIR. Contiene credenciales de dispositivo y registro de entregas. Usar HTTPS y restringir permisos al servicio.
+
+En Usuarios registrar el número internacional con +. Confirmar que pertenece al destinatario antes de activar reportes sensibles. En Configuración, superadministración guarda el número de la empresa y muestra el QR de vinculación. Escanear desde Dispositivos vinculados en ese mismo número. Para revocar acceso desvincular desde el teléfono. Baileys es una biblioteca no oficial. No se ha comprobado entrega real ni se garantiza continuidad del servicio. La demo bloquea vinculación y envíos. Ante un resultado ambiguo verificar el chat antes de reintentar. Nunca compartir QR de sesión.
+
+Revisar las preferencias de recepción y los canales por regla. Si no hay coincidencia no se envía ese recordatorio. Las reglas antiguas exclusivas de SMS dejan de generar envíos. Los correos de recepción requieren verificación. La lectura bancaria y el envío saliente siguen requiriendo las respectivas credenciales en el servidor.
+
 ## Fase 8 · Configuración por instalación · 18-12-2026
 
 Actualizar dependencias de pyproject.toml, mantener privado y respaldar el directorio de contratos, incluidos installation.json y signed. No requiere nueva migración. PDF sin contraseña hasta 10 MB. Logo PNG/JPEG de hasta 2 MB y 8 megapíxeles. Configurar las direcciones en Configuración con superadministración. IMAP usa el usuario indicado y la clave de servidor. SMTP conserva su usuario de autenticación y debe permitir el remitente elegido. Los campos vacíos restauran los valores del entorno. Reiniciar al habilitar una tarea antes inactiva.

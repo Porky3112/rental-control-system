@@ -1,5 +1,13 @@
 # Historial de cambios y validación
 
+## 2026-12-19 — Preferencias de entrega y Baileys
+
+Separación de teléfono y WhatsApp obligatorio al crear usuarios. Preferencias de recepción, dos correos administrativos con etiquetas sencillas, selección de canales sin SMS, vinculación de empresa por QR y cola de mensajes y PDF con Baileys. No cambia el mecanismo de conciliación bancaria.
+
+Cambios en app/core/config.py, main.py, models/entities.py, routers/{admin,auth,finance,property_admin}.py, schemas.py, services/{collection,email_notifications,installation,scheduler,whatsapp}.py, static/{app,installation,payment-channels,reminders}.js e index.html. También whatsapp/{package.json,pnpm-lock.yaml,server.mjs}, Dockerfile, .dockerignore, .gitignore, migraciones b716ae812cd9 y c63101b7a901, cinco documentos y pruebas de usuarios, permisos, esquemas y finanzas.
+
+Migraciones aplicadas solo a alquileres_test en 55432. Tras corregir una indentación en el cierre de la aplicación, 126 pruebas aprobadas en 94,12 s con Edge. Comprobación final de permisos y pantallas, 2 aprobadas y 124 deseleccionadas en 23,14 s. Proceso Python–Node verificado sin conexión y envío bloqueado en pruebas. Demo reiniciada en 18009. Sin despliegue, compilación Docker ni envío externo. Siguiente paso, piloto autorizado de WhatsApp y validación de correo real.
+
 ## 2026-12-18 — Mi perfil
 
 Perfil sin edición con nombre, rol, correo de acceso y fecha de alta en Bogotá. GET /api/auth/me incorpora joined_on. Cambios en app/routers/auth.py, app/static/{app.js,index.html,styles.css}, tests/test_phase2_property_management_api.py y tests/integration/test_phase3_finance_http.py. Suite protegida filtrada con POLISH_EDGE en alquileres_test, 2 aprobadas y 124 deseleccionadas en 22,90 s. Se comprobó el cambio de día UTC y la vista del inquilino en Edge. Demo local reiniciada, sin migración ni despliegue productivo. Pendiente integración externa de fase 8.

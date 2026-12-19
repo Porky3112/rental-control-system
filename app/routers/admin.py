@@ -1,5 +1,5 @@
 import base64
-from fastapi import Form
+from fastapi import Form, Response
 from email_validator import EmailNotValidError, validate_email
 from app.services.installation import preferences, save_preferences, relay_ready
 from io import BytesIO
@@ -43,6 +43,7 @@ async def create_user(data: UserCreate, db: AsyncSession = Depends(get_db), acto
         full_name=data.full_name.strip(),
         password_hash=hash_password(data.password),
         role=data.role,
+        whatsapp=data.whatsapp,
         phone=data.phone.strip() if data.phone else None,
         identity_type=data.identity_type,
         identity_number=data.identity_number,
@@ -464,7 +465,7 @@ async def create_alert_rule(data: AlertRuleCreate, db: AsyncSession = Depends(ge
 @router.get("/alert-rules")
 async def list_rules(db: AsyncSession = Depends(get_db), _: User = Depends(admin)):
     return [rule for rule in await db.scalars(select(AlertRule).order_by(AlertRule.id))
-            if set(rule.channels) & {"email", "whatsapp", "sms"}]
+            if set(rule.channels) & {"email", "whatsapp"}]
 
 
 @router.put("/alert-rules/{rule_id}")
@@ -596,7 +597,7 @@ def brand():
 
 
 @router.get("/installation")
-def installation(_: User = Depends(require_roles(Role.SUPER_ADMIN))):
+def installation(_: User = Depends(admin)):
     data = preferences()
     return {**brand(), "inbox": data.get("inbox", ""), "sender": data.get("sender", ""),
             "whatsapp": data.get("whatsapp", ""), "relay": relay_ready(),
@@ -608,7 +609,7 @@ async def configure_installation(name: str = Form(min_length=1, max_length=100),
                                  inbox: str = Form(""), sender: str = Form(""),
                                  whatsapp: str = Form("", pattern=r"^(?:[+][1-9][0-9]{7,14})?$"),
                                  logo: UploadFile | None = None, clear: bool = Form(False),
-                                 actor: User = Depends(require_roles(Role.SUPER_ADMIN))):
+                                 actor: User = Depends(admin)):
     if not name.strip():
         raise HTTPException(422, "Escribe el nombre de la empresa")
     data = {"name": name.strip(), "whatsapp": whatsapp, "updated_by": actor.id}
@@ -617,6 +618,13 @@ async def configure_installation(name: str = Form(min_length=1, max_length=100),
             data[key] = validate_email(value, check_deliverability=False).normalized if value else ""
         except EmailNotValidError:
             raise HTTPException(422, "Correo no válido")
+    if actor.role == Role.ADMIN:
+        previous = preferences()
+        if clear or (logo and logo.filename) or name != brand()["name"] or whatsapp != previous.get("whatsapp", ""):
+            raise HTTPException(403, "Solo superadministración modifica la marca o vincula WhatsApp.")
+        previous.update(inbox=data["inbox"], sender=data["sender"], updated_by=actor.id)
+        save_preferences(previous)
+        return brand()
     if not clear:
         data["logo"] = preferences().get("logo")
         if logo and logo.filename:
@@ -635,3 +643,16 @@ async def configure_installation(name: str = Form(min_length=1, max_length=100),
                 raise HTTPException(422, "Usa un PNG o JPEG de hasta 2 MB y 8 megapíxeles")
     save_preferences(data)
     return brand()
+
+
+@router.post("/installation/whatsapp/{action}")
+async def whatsapp_link(action: str, response: Response,
+                        _: User = Depends(require_roles(Role.SUPER_ADMIN))):
+    from app.services.whatsapp import request_bridge
+    if action not in {"pair", "status"}:
+        raise HTTPException(404)
+    response.headers["Cache-Control"] = "no-store"
+    sender = preferences().get("whatsapp")
+    if not sender:
+        raise HTTPException(422, "Guarda primero el WhatsApp de la empresa.")
+    return await request_bridge(action, sender)

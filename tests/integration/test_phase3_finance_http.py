@@ -133,6 +133,9 @@ async def _cleanup(contract_id, obligation_ids, user_ids, property_id, fingerpri
         payments = select(cast(Payment.id, String)).where(Payment.contract_id == contract_id)
         audit_filter = AuditEvent.actor_id.in_(user_ids) | ((AuditEvent.entity_type == "bank_payment_notice") & AuditEvent.entity_id.in_(notices)) | ((AuditEvent.entity_type == "payment") & AuditEvent.entity_id.in_(payments))
         await session.execute(delete(AuditEvent).where(audit_filter))
+        await session.execute(delete(OutboundEmail).where(
+            OutboundEmail.dedupe_key.startswith("wa:"),
+            OutboundEmail.dedupe_key.endswith(f":user:{user_ids[2]}")))
         await session.execute(delete(OutboundEmail).where(OutboundEmail.recipient.like(f"{prefix}.%")))
         await session.execute(delete(BankPaymentNotice).where(BankPaymentNotice.fingerprint.in_(fingerprints)))
         await session.execute(delete(PaymentAllocation).where(PaymentAllocation.obligation_id.in_(obligation_ids)))
@@ -543,6 +546,7 @@ def test_scheduler_configures_periodic_imap_polling(monkeypatch):
 
     fake_scheduler = FakeScheduler()
     monkeypatch.setattr(scheduler_module, "scheduler", fake_scheduler)
+    monkeypatch.setattr(scheduler_module, "installed", lambda: False)
     monkeypatch.delenv("PATCH009_TEST_MODE", raising=False)
     monkeypatch.setattr(settings, "imap_host", "imap.test.invalid")
     monkeypatch.setattr(settings, "imap_username", "worker-test")
@@ -895,10 +899,9 @@ def test_collection_calendar_and_new_obligation_terms(monkeypatch):
                 page.fill("#rule-form [name=name]", prefix)
                 page.fill("#rule-form [name=days]", "3")
                 page.check("#rule-form [value=whatsapp]")
-                page.check("#rule-form [value=sms]")
                 page.click("#rule-form [type=submit]")
                 expect(page.locator("#rules article").filter(has_text=prefix)).to_contain_text("3 días antes")
-                expect(page.locator("#rules article").filter(has_text=prefix)).to_contain_text("email, whatsapp, sms")
+                expect(page.locator("#rules article").filter(has_text=prefix)).to_contain_text("Correo, WhatsApp")
                 page.click('[aria-controls="contract-module"]')
                 card = page.locator("#contracts-list article").filter(has_text=prefix).first
                 card.get_by_text("Editar", exact=True).click()
@@ -953,6 +956,17 @@ def test_polish_workflows(tmp_path, monkeypatch):
         renter = _login(client, tenant)
         setup = "/api/installation"
         assert client.get(setup, headers=renter).status_code == 403
+        assert client.post(setup + "/whatsapp/pair", headers=renter).status_code == 403
+        delivery = "/api/auth/me/delivery"
+        assert client.put(delivery, headers=renter, json={"channel": "sms"}).status_code == 422
+        assert client.put(delivery, headers=renter, json={"channel": "whatsapp"}).status_code == 409
+        number = "+573001112222"
+        contact = {"email": tenant, "full_name": "Finance Tenant", "phone": "6015555555", "whatsapp": number}
+        assert client.put(f"/api/users/{users[2]}", json=contact, headers=manager).status_code == 200
+        assert client.put(delivery, headers=renter, json={"channel": "both", "whatsapp": number}).status_code == 200
+        assert client.get("/api/auth/me", headers=renter).json()["delivery_preference"] == "both"
+        assert client.post("/api/alert-rules", headers=manager, json={
+            "channels":["sms"], "days_offset":0, "name":"Test"}).status_code == 422
         assert client.put(setup, headers=manager, data={"name": "Prueba", "whatsapp": "+573001234567",
                           "sender": "avisos@example.com", "inbox": "pagos@example.com"}).status_code == 200
         assert client.get("/api/brand").json()["name"] == "Prueba"
@@ -979,6 +993,14 @@ def test_polish_workflows(tmp_path, monkeypatch):
         result = client.post(endpoint, headers=manager, json=data)
         assert result.status_code == 200, result.text
         assert client.get(result.json()["receipt"], headers=renter).content.startswith(b"%PDF")
+
+        async def pending_receipts():
+            async with SessionLocal() as db:
+                return set((await db.scalars(select(OutboundEmail.recipient).where(
+                    OutboundEmail.dedupe_key.endswith(f":user:{users[2]}"),
+                    OutboundEmail.attachment_path.is_not(None)
+                ))).all())
+        assert _run(pending_receipts()) == {number, f"{prefix}.tenant-reports@example.com"}
         assert client.post(endpoint, headers=manager, json=data).status_code == 409
         period = today_in_bogota().strftime("%Y-%m")
         url = f"/api/finance/comparison?start={period}&end={period}&ids={pid}"
@@ -1008,6 +1030,14 @@ def test_polish_workflows(tmp_path, monkeypatch):
                 expect(page.locator("#comparison")).to_contain_text(prefix)
                 page.click('[aria-controls="report-email-module"]')
                 expect(page.locator("#company-form [name=name]")).to_have_value("Prueba")
+                page.click("#wa-panel summary")
+                page.click("#wa-pair")
+                expect(page.locator("#wa-state")).to_contain_text("pausada")
+                page.click('[aria-controls="user-module"]')
+                page.click("#new-user")
+                expect(page.locator("#user-phone")).to_be_visible()
+                expect(page.locator("#user-whatsapp")).to_have_attribute("required", "")
+                page.click('[aria-controls="report-email-module"]')
                 expect(page.locator("#rule-new")).to_be_visible()
                 page.click('[aria-controls="contract-module"]')
                 expect(page.locator("#contracts-list article").filter(has_text=prefix).first).to_contain_text("Descargar firmado")
@@ -1015,6 +1045,11 @@ def test_polish_workflows(tmp_path, monkeypatch):
                 expect(visitor.locator("#tenant-module")).to_be_visible()
                 expect(visitor.locator('[aria-controls="contract-module"]')).to_be_hidden()
                 visitor.click('[aria-controls="report-email-module"]')
+                expect(visitor.locator("#company")).to_be_hidden()
+                expect(visitor.locator("#delivery-channel")).to_have_value("both")
+                visitor.select_option("#delivery-channel", "whatsapp")
+                visitor.click("#delivery-choice button")
+                expect(visitor.locator("#delivery-status")).to_contain_text("Preferencia guardada")
                 expect(visitor.locator("#profile-name")).to_have_text("Finance Tenant")
                 expect(visitor.locator("#profile-role")).to_have_text("Inquilino")
                 expect(visitor.locator("#profile-email")).to_have_text(tenant)

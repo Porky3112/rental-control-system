@@ -140,7 +140,7 @@
         : !health.imap_polling ? 'Lectura bancaria inactiva'
         : health.bank_auth_configured ? 'Lectura bancaria activa' : 'Falta configurar la autenticación bancaria';
       const outgoing = !health.smtp_configured ? 'Envío de recibos sin configurar'
-        : health.same_mailbox ? 'Remitente y buzón coinciden' : 'Revisa el remitente y el buzón de la instalación';
+        : health.same_mailbox ? 'Remitente y buzón coinciden' : 'Remitente de notificaciones independiente';
       $('channel-mail').textContent = incoming + ' · ' + outgoing + '. Los destinatarios deben verificar su correo de reportes.';
       $('channel-list').replaceChildren(...rows.map(row => method(row, true)));
       message.textContent = rows.length ? '' : 'Agrega tu primer medio de pago.';
@@ -187,7 +187,9 @@
       $('tenant-channels').replaceChildren(...channels.map(row => method(row, false)));
       status.textContent = !channels.length ? 'No hay medios publicados. Contacta a administración antes de pagar.'
         : pending.length ? 'Incluye la referencia de tu obligación en la transferencia.' : 'No tienes referencias pendientes.';
-      $('pay-mail').textContent = !currentUser.email_delivery_configured ? 'El envío por correo no está configurado en esta instalación.'
+      $('pay-mail').textContent = currentUser.delivery_preference === 'whatsapp'
+        ? 'Preferencia de recibos: WhatsApp. Requiere la vinculación del número de la empresa.'
+        : !currentUser.email_delivery_configured ? 'El envío por correo no está configurado en esta instalación.'
         : currentUser.report_email_verified ? 'Recibirás el PDF por correo cuando se registre el pago.'
         : 'Verifica tu dirección en Configuración para recibir el PDF.';
     } catch (error) {

@@ -36,12 +36,12 @@
       if (current !== version) return;
       $('reminder-health').textContent = health.imap_status === 'paused_test_mode'
         ? 'Modo de prueba. La programación automática está pausada.'
-        : !health.smtp_configured ? 'Falta configurar el correo de salida.'
+        : !health.smtp_configured && !health.whatsapp_configured ? 'Falta configurar el correo de salida.'
         : 'Revisión cada hora entre las 8 y las 20, hora de Bogotá.';
       status.textContent = rules.length ? '' : 'No hay avisos de cobro configurados.';
       $('mobile-health').textContent = !health.messaging_configured
-        ? 'WhatsApp y SMS sin conexión. Puedes guardar las preferencias, pero no se enviarán mensajes móviles.'
-        : !health.whatsapp_configured ? 'Falta el número de WhatsApp de la empresa.' : 'Conector configurado. Usa números con indicativo internacional.';
+        ? 'Vincula el WhatsApp de la empresa para activar este canal.'
+        : !health.whatsapp_configured ? 'Falta el número de WhatsApp de la empresa.' : 'Consulta la vinculación de WhatsApp en Configuración.';
       $('rules').replaceChildren();
       for (const rule of rules) {
         const card = element('article', 'user-card');
@@ -50,7 +50,7 @@
           : Math.abs(offset) + (offset < 0 ? ' días antes del vencimiento' : ' días después del vencimiento');
         const button = element('button', 'secondary', 'Editar');
         button.onclick = () => edit(rule);
-        card.append(element('strong', '', rule.name), element('p', '', timing + ' · ' + rule.channels.join(', ')),
+        card.append(element('strong', '', rule.name), element('p', '', timing + ' · ' + rule.channels.filter(c => ['email','whatsapp'].includes(c)).map(c => c === 'email' ? 'Correo' : 'WhatsApp').join(', ')),
           element('p', '', (rule.active ? 'Activo' : 'Pausado') + ' · ' +
             (rule.repeat_every_days ? 'Cada ' + rule.repeat_every_days + ' días' : 'Una sola vez')), button);
         $('rules').append(card);

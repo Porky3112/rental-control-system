@@ -13,7 +13,7 @@ def test_user_email_is_normalized():
         email="  PERSON@Example.com ",
         full_name=" Persona Ejemplo ",
         password="Strong-password-123!",
-        role=Role.TENANT,
+        role=Role.TENANT, whatsapp="+573000000001",
     )
     assert data.email == "person@example.com"
     assert data.full_name == "Persona Ejemplo"

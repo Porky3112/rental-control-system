@@ -10,3 +10,6 @@ storage/*
 .venv_incompleto_20261210/
 *.egg-info/
 pyproject.toml.bak
+
+whatsapp/node_modules/
+whatsapp/.state/

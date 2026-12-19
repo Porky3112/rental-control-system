@@ -63,6 +63,8 @@ def test_authenticated_profile_returns_role_and_identity():
         "id": 12,
         "email": "admin@example.com",
         "full_name": "Admin Test",
+        "whatsapp": None,
+        "delivery_preference": "email",
         "joined_on": "2026-12-17",
         "role": "admin",
         "is_active": True,

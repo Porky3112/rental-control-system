@@ -1,5 +1,9 @@
 # Hoja de ruta
 
+## 2026-12-19 — Preferencias de entrega y Baileys
+
+Se sustituye el conector genérico de fase 8 por Baileys y se retira SMS. Pendiente validar con un número de empresa autorizado en un piloto Linux, incluidos vinculación, reconexión, reportes y adjuntos. El cambio de referencia y el QR dinámico quedan aplazados hasta la definición del cliente. Pendiente también la validación bancaria real de la fase anterior.
+
 ## 2026-12-18 — Mi perfil
 
 Perfil de consulta incorporado. El siguiente objetivo sigue siendo validar los proveedores externos de mensajería y QR.

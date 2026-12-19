@@ -12,7 +12,7 @@ from pathlib import Path
 from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.services.installation import sender_address
+from app.services.installation import sender_address, preferences, relay_ready
 from app.core.config import settings
 from app.models.entities import Contract, OutboundEmail, Property, Role, User
 
@@ -62,17 +62,19 @@ async def enqueue_user_email(
     body: str,
     dedupe_key: str,
     attachment_path: str | None = None,
+    channels: set[str] | None = None,
 ) -> None:
-    if user is None or not user.is_active or not user.report_email_verified_at or not user.report_email:
+    if user is None or not user.is_active:
         return
-    await enqueue_email(
-        db,
-        recipient=user.report_email,
-        subject=subject,
-        body=body,
-        dedupe_key=f"{dedupe_key}:user:{user.id}",
-        attachment_path=attachment_path,
-    )
+    choices = {"email", "whatsapp"} if channels is None else channels
+    preference = getattr(user, "delivery_preference", "email")
+    key = f"{dedupe_key}:user:{user.id}"
+    if "email" in choices and preference != "whatsapp" and user.report_email_verified_at and user.report_email:
+        await enqueue_email(db, recipient=user.report_email, subject=subject, body=body,
+                            dedupe_key=key, attachment_path=attachment_path)
+    if "whatsapp" in choices and preference in {"both", "whatsapp"} and user.whatsapp:
+        await enqueue_email(db, recipient=user.whatsapp, subject=subject, body=body,
+                            dedupe_key="wa:" + key, attachment_path=attachment_path)
 
 
 async def enqueue_admin_emails(
@@ -87,8 +89,6 @@ async def enqueue_admin_emails(
         select(User).where(
             User.role.in_([Role.ADMIN, Role.SUPER_ADMIN]),
             User.is_active.is_(True),
-            User.report_email.is_not(None),
-            User.report_email_verified_at.is_not(None),
         )
     )).all()
     for user in admins:
@@ -239,12 +239,7 @@ def _build_message(row: OutboundEmail) -> EmailMessage:
     message["Subject"] = row.subject
     message.set_content(row.body)
     if row.attachment_path:
-        path = Path(row.attachment_path).resolve(strict=True)
-        allowed_roots = [Path(settings.contract_dir).resolve(), Path(settings.receipt_dir).resolve()]
-        if not any(path == root or root in path.parents for root in allowed_roots):
-            raise ValueError("El adjunto no pertenece al almacenamiento de documentos permitido")
-        if path.suffix.lower() != ".pdf" or not path.is_file():
-            raise ValueError("El adjunto del correo no es un PDF válido")
+        path = attachment_file(row)
         message.add_attachment(
             path.read_bytes(), maintype="application", subtype="pdf", filename=path.name
         )
@@ -277,8 +272,10 @@ def _deliver(row: OutboundEmail) -> None:
 
 async def dispatch_pending_emails(db_factory) -> int:
     """Claim a small outbox batch, deliver securely, and persist retry state."""
-    if not delivery_is_configured():
+    email_ready, wa_ready = delivery_is_configured(), relay_ready()
+    if not email_ready and not wa_ready:
         return 0
+    mobile = OutboundEmail.dedupe_key.startswith("wa:")
     now = datetime.now(timezone.utc)
     async with db_factory() as db:
         rows = (await db.scalars(
@@ -292,6 +289,7 @@ async def dispatch_pending_emails(db_factory) -> int:
                     ),
                 ),
                 OutboundEmail.attempts < MAX_ATTEMPTS,
+                or_(and_(mobile, wa_ready), and_(~mobile, email_ready)),
             )
             .order_by(OutboundEmail.created_at, OutboundEmail.id)
             .with_for_update(skip_locked=True)
@@ -311,14 +309,30 @@ async def dispatch_pending_emails(db_factory) -> int:
             if row is None or row.status != "sending":
                 continue
             try:
-                if row.dedupe_key.startswith(("collection:", "unconfirmed:")):
+                is_mobile = row.dedupe_key.startswith("wa:")
+                key = row.dedupe_key.removeprefix("wa:")
+                if ":user:" in key and not key.startswith("report-email-verification:"):
+                    user = await db.get(User, int(key.rsplit(":user:", 1)[1]))
+                    allowed = user and user.is_active and (
+                        (user.whatsapp == row.recipient and user.delivery_preference in {"whatsapp", "both"})
+                        if is_mobile else (user.report_email_verified_at and user.report_email == row.recipient
+                                           and user.delivery_preference in {"email", "both"}))
+                    if not allowed:
+                        row.status = "cancelled"
+                        row.locked_at = None
+                        await db.commit()
+                        continue
+                if key.startswith(("collection:", "unconfirmed:")):
                     from app.services.collection import notice_is_current
                     if not await notice_is_current(db, row):
                         row.status = "cancelled"
                         row.locked_at = None
                         await db.commit()
                         continue
-                await asyncio.to_thread(_deliver, row)
+                if is_mobile:
+                    await deliver_whatsapp(row)
+                else:
+                    await asyncio.to_thread(_deliver, row)
             except Exception as exc:
                 row.last_error = type(exc).__name__
                 row.status = "failed" if row.attempts >= MAX_ATTEMPTS else "pending"
@@ -336,3 +350,24 @@ async def dispatch_pending_emails(db_factory) -> int:
 
 def verification_digest(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+async def deliver_whatsapp(row):
+    from app.services.whatsapp import request_bridge
+    sender = preferences().get("whatsapp")
+    attachment = None
+    if row.attachment_path:
+        attachment = str(attachment_file(row))
+    result = await request_bridge("send", sender, id=row.dedupe_key, to=row.recipient,
+                                  text=f"{row.subject}\n\n{row.body}", attachment=attachment)
+    if result["state"] != "accepted":
+        raise RuntimeError("WhatsApp no confirmó el envío")
+
+
+def attachment_file(row):
+    path = Path(row.attachment_path).resolve(strict=True)
+    allowed_roots = [Path(settings.contract_dir).resolve(), Path(settings.receipt_dir).resolve()]
+    if not any(path == root or root in path.parents for root in allowed_roots):
+        raise ValueError("El adjunto no pertenece al almacenamiento de documentos permitido")
+    if path.suffix.lower() != ".pdf" or not path.is_file():
+        raise ValueError("El adjunto del correo no es un PDF válido")
+    return path

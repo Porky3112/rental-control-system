@@ -494,8 +494,8 @@ async function refreshFinanceReview() {
     const statusView = $('finance-processing-status');
     statusView.replaceChildren(
       element('h3', '', 'Procesamiento automático'),
-      element('p', '', `IMAP: ${processing.imap_status === 'active' ? `activo · consulta cada ${processing.imap_poll_seconds}s` : processing.imap_status === 'paused_test_mode' ? 'configurado · pausado en modo de pruebas' : processing.imap_status === 'not_scheduled' ? 'configurado · polling no programado' : 'sin configurar'} · último ciclo: ${processing.last_run_at ? new Date(processing.last_run_at).toLocaleString('es-CO') : 'aún no ejecutado'} · avisos persistidos en revisión: ${noticeCounts.pending || 0} · conciliados: ${noticeCounts.matched || 0} · rechazados: ${noticeCounts.rejected || 0}`),
-      element('p', '', `Correo de comprobantes: en cola ${emailCounts.pending || 0} · con error ${emailCounts.failed || 0} · enviados ${emailCounts.sent || 0}${processing.last_error ? ` · último error IMAP: ${processing.last_error}` : ''}`)
+      element('p', '', `Lectura del correo bancario: ${processing.imap_status === 'active' ? `activo · consulta cada ${processing.imap_poll_seconds}s` : processing.imap_status === 'paused_test_mode' ? 'configurado · pausado en modo de pruebas' : processing.imap_status === 'not_scheduled' ? 'buzón configurado sin lectura programada' : 'sin configurar'} · último ciclo: ${processing.last_run_at ? new Date(processing.last_run_at).toLocaleString('es-CO') : 'aún no ejecutado'} · avisos persistidos en revisión: ${noticeCounts.pending || 0} · conciliados: ${noticeCounts.matched || 0} · rechazados: ${noticeCounts.rejected || 0}`),
+      element('p', '', `Envíos de comprobantes: en cola ${emailCounts.pending || 0} · con error ${emailCounts.failed || 0} · enviados ${emailCounts.sent || 0}${processing.last_error ? ` · último error del buzón: ${processing.last_error}` : ''}`)
     );
     message.textContent = `${intents.length} declaraciones · ${notices.length} avisos · ${payments.length} pagos históricos por asignar · ${recorded.length} pagos registrados.`;
     list.append(element('h3', '', 'Declaraciones pendientes'));
@@ -529,13 +529,13 @@ async function refreshFinanceReview() {
       const submit=element('button','','Guardar asignación');submit.type='submit';card.append(submit);
       card.addEventListener('submit',async event=>{event.preventDefault();const allocations=[...card.querySelectorAll('[data-obligation-id]')].filter(input=>Number(input.value)>0).map(input=>({obligation_id:Number(input.dataset.obligationId),amount:Number(input.value)}));try{await request(`/finance/unallocated-payments/${payment.id}/allocate`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({allocations})});await refreshFinanceReview();await refreshObligations();}catch(error){message.textContent=error.message;}});list.append(card);
     });
-    const emailStatusLabel = {pending:'Correos de comprobante en cola',sending:'Correos de comprobante en envío',sent:'Correos de comprobante enviados',failed:'Correos de comprobante fallidos'}[emailStatus];
+    const emailStatusLabel = {pending:'Mensajes en cola',sending:'Mensajes en envío',sent:'Mensajes enviados',failed:'Mensajes fallidos'}[emailStatus];
     list.append(element('h3', '', emailStatusLabel));
-    if (!emailDeliveries.length) list.append(element('p', 'empty-state', `No hay correos ${emailStatusLabel.toLowerCase()}.`));
+    if (!emailDeliveries.length) list.append(element('p', 'empty-state', `No hay ${emailStatusLabel.toLowerCase()}.`));
     emailDeliveries.forEach(delivery => {
       const card = element('article', 'user-card');
       const detail = delivery.status === 'failed' ? `Error: ${delivery.last_error || 'sin detalle'}` : delivery.sent_at ? `Enviado: ${new Date(delivery.sent_at).toLocaleString('es-CO')}` : `Creado: ${new Date(delivery.created_at).toLocaleString('es-CO')}`;
-      card.append(element('h4', '', delivery.subject), element('p', '', `${delivery.recipient} · ${delivery.status} · intentos: ${delivery.attempts} · ${detail}`));
+      card.append(element('h4', '', delivery.subject), element('p', '', `${delivery.channel} · ${delivery.recipient} · ${delivery.status} · intentos: ${delivery.attempts} · ${detail}`));
       if (delivery.status === 'failed') {
         const retry = element('button', 'secondary', 'Reintentar envío'); retry.type = 'button';
         retry.addEventListener('click', async () => {
@@ -672,6 +672,7 @@ function renderUsers() {
     heading.append(element('span', user.is_active ? 'status active' : 'status inactive', user.is_active ? 'Activo' : 'Inactivo'));
     card.append(heading);
     card.append(element('p', '', user.email));
+    card.append(element('p', '', 'WhatsApp: ' + (user.whatsapp || 'Sin registrar')));
     if (user.phone) card.append(element('p', '', `Teléfono: ${user.phone}`));
     card.append(element('p', '', `Rol: ${roleLabel(user.role)}`));
     if (['owner', 'tenant'].includes(user.role)) {
@@ -703,6 +704,8 @@ function openUserEditor(user = null) {
   $('user-editor-title').textContent = user ? `Editar usuario #${user.id}` : 'Crear usuario';
   $('user-name').value = user?.full_name || '';
   $('user-email').value = user?.email || '';
+  $('user-whatsapp').value = user?.whatsapp || '';
+  $('user-whatsapp').required = !user;
   $('user-phone').value = user?.phone || '';
   $('user-role').value = user?.role || (currentUser.role === 'admin' ? 'owner' : 'owner');
   $('user-role').disabled = Boolean(user);
@@ -755,7 +758,7 @@ async function saveUser(event) {
     if (editingUser) {
       await request(`/users/${editingUser.id}`, {
         method: 'PUT', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ full_name: $('user-name').value.trim(), email: $('user-email').value.trim(), phone: $('user-phone').value.trim() || null })
+        body: JSON.stringify({ full_name: $('user-name').value.trim(), email: $('user-email').value.trim(), phone: $('user-phone').value.trim() || null, whatsapp: $('user-whatsapp').value.trim() || null })
       });
       if (['owner', 'tenant'].includes(editingUser.role) && identityType && identityNumber) {
         await request(`/users/${editingUser.id}/identity`, {
@@ -766,7 +769,7 @@ async function saveUser(event) {
     } else {
       const payload = {
         full_name: $('user-name').value.trim(), email: $('user-email').value.trim(),
-        phone: $('user-phone').value.trim() || null, role, password: $('user-password').value
+        whatsapp: $('user-whatsapp').value.trim(), phone: $('user-phone').value.trim() || null, role, password: $('user-password').value
       };
       if (['owner', 'tenant'].includes(role) && identityType && identityNumber) {
         payload.identity_type = identityType;

@@ -27,7 +27,7 @@ def _mask_identity(number: str | None) -> str | None:
 def _user_payload(user: User) -> dict:
     return {
         "id": user.id, "full_name": user.full_name, "email": user.email,
-        "phone": user.phone, "role": user.role.value, "is_active": user.is_active,
+        "whatsapp": getattr(user, "whatsapp", None), "phone": user.phone, "role": user.role.value, "is_active": user.is_active,
         "identity_type": getattr(user, "identity_type", None),
         "identity_number_masked": _mask_identity(getattr(user, "identity_number", None)),
         "has_identity": bool(getattr(user, "identity_number", None)),
@@ -54,6 +54,7 @@ class IdentityUpdate(BaseModel):
 
 
 class UserUpdate(BaseModel):
+    whatsapp: str | None = Field(default=None, pattern=r"^\+[1-9][0-9]{7,14}$")
     full_name: str = Field(min_length=2, max_length=160)
     email: EmailStr
     phone: str | None = Field(default=None, max_length=40)
@@ -142,9 +143,14 @@ async def update_user(
         raise HTTPException(409, "El correo ya está registrado")
     before = {"full_name": user.full_name, "email": user.email, "phone": user.phone}
     user.full_name, user.email, user.phone = data.full_name, str(data.email), data.phone
+    if "whatsapp" in data.model_fields_set:
+        before["whatsapp"] = getattr(user, "whatsapp", None)
+        if before["whatsapp"] != data.whatsapp:
+            user.delivery_preference = "email"
+        user.whatsapp = data.whatsapp
     db.add(AuditEvent(actor_id=actor.id, entity_type="user", entity_id=str(user.id),
         action="user.updated", details={"before": before,
-        "after": {"full_name": user.full_name, "email": user.email, "phone": user.phone}}))
+        "after": {key: getattr(user, key) for key in before}}))
     try:
         await db.commit()
     except IntegrityError as exc:

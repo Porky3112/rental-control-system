@@ -19,6 +19,8 @@ class User(Base):
     full_name: Mapped[str]=mapped_column(String(160))
     password_hash: Mapped[str]=mapped_column(String(255))
     role: Mapped[Role]=mapped_column(Enum(Role), default=Role.TENANT)
+    delivery_preference: Mapped[str] = mapped_column(String(12), default="email", server_default="email")
+    whatsapp: Mapped[str | None] = mapped_column(String(16))
     phone: Mapped[str|None]=mapped_column(String(40))
     identity_type: Mapped[str|None]=mapped_column(String(20), nullable=True)
     identity_number: Mapped[str|None]=mapped_column(String(40), nullable=True)

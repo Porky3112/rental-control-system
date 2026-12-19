@@ -13,6 +13,7 @@ from app.models.entities import Role, User
 from app.routers import admin, auth, contracts, payments, property_admin, contract_reconstruction, obligations, finance
 from app.routers import expenses
 from app.services.scheduler import start_scheduler, stop_scheduler
+from app.services.whatsapp import stop as stop_whatsapp
 
 
 @asynccontextmanager
@@ -46,6 +47,7 @@ async def lifespan(app: FastAPI):
         yield
     finally:
         stop_scheduler()
+        stop_whatsapp()
         await engine.dispose()
 
 

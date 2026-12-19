@@ -206,6 +206,7 @@ async def list_email_deliveries(
     return [
         {
             "id": row.id,
+            "channel": "WhatsApp" if row.dedupe_key.startswith("wa:") else "Correo",
             "recipient": row.recipient,
             "subject": row.subject,
             "status": row.status,
@@ -228,9 +229,9 @@ async def retry_email_delivery(
         select(OutboundEmail).where(OutboundEmail.id == email_id).with_for_update()
     )
     if row is None:
-        raise HTTPException(404, "Envío de correo no encontrado")
+        raise HTTPException(404, "Envío no encontrado")
     if row.status != "failed":
-        raise HTTPException(409, "Solo se puede reintentar un correo fallido")
+        raise HTTPException(409, "Solo se puede reintentar un envío fallido")
     row.status = "pending"
     row.attempts = 0
     row.last_error = None

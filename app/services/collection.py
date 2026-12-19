@@ -1,18 +1,13 @@
 """One consolidated reminder per contract, day and channel."""
 
-import re
 from datetime import timedelta
 from decimal import Decimal
 
-import httpx
 from sqlalchemy import select
-
-from app.core.config import settings
-from app.services.installation import relay_ready, preferences
 
 from app.core.database import SessionLocal
 from app.models.entities import (
-    AlertRule, AuditEvent, Contract, MonthlyObligation, Payment, PaymentAllocation, PaymentStatus, Property, User,
+    AlertRule, Contract, MonthlyObligation, Payment, PaymentAllocation, PaymentStatus, Property, User,
 )
 from app.services.email_notifications import enqueue_user_email
 from app.services.finance import obligation_balance, today_in_bogota
@@ -30,11 +25,11 @@ def scheduled(rule, obligation, today):
                             and elapsed % rule.repeat_every_days == 0)
 
 
-async def collect(db, today, *, contract_id=None, preview=False):
+async def collect(db, today, *, contract_id=None, preview=False, channel="email"):
     from app.routers.obligations import generate_period
 
     rules = [r for r in await db.scalars(select(AlertRule).where(AlertRule.active.is_(True)))
-             if set(r.channels) & ({"email"} if preview else {"email", "sms", "whatsapp"})]
+             if set(r.channels) & ({channel} if preview else {"email", "whatsapp"})]
     if not rules:
         return
     lead = max([0] + [-r.days_offset for r in rules if not r.on_fee_start])
@@ -91,13 +86,10 @@ async def collect(db, today, *, contract_id=None, preview=False):
                       "Si ya transferiste, revisa el estado en Pagar antes de repetir el pago.")
             if preview:
                 return tenant, body
-            if "email" in channels and tenant.report_email_verified_at and tenant.report_email:
-                await enqueue_user_email(
-                    db, user=tenant, subject=f"Recordatorio de pago · {prop.name}", body=body,
-                    dedupe_key=f"collection:{cid}:{today.isoformat()}",
-                )
-            for channel in channels & {"whatsapp", "sms"}:
-                await send_mobile(db, tenant, cid, today, channel, total)
+            await enqueue_user_email(
+                db, user=tenant, subject=f"Recordatorio de pago · {prop.name}", body=body,
+                dedupe_key=f"collection:{cid}:{today.isoformat()}", channels=channels,
+            )
     if not preview:
         await db.commit()
 
@@ -106,12 +98,13 @@ async def notice_is_current(db, row):
     """Refresh the balance at dispatch time, including after an SMTP retry."""
     from app.models.entities import BankPaymentNotice, PaymentIntent
 
-    kind, identifier, stamp, _, user_id = row.dedupe_key.split(":")
+    kind, identifier, stamp, _, user_id = row.dedupe_key.removeprefix("wa:").split(":")
     if kind == "collection":
         today = today_in_bogota()
         if stamp != today.isoformat():
             return False
-        result = await collect(db, today, contract_id=int(identifier), preview=True)
+        result = await collect(db, today, contract_id=int(identifier), preview=True,
+                               channel="whatsapp" if row.dedupe_key.startswith("wa:") else "email")
         if not result:
             return False
         tenant, row.body = result
@@ -123,38 +116,13 @@ async def notice_is_current(db, row):
         if not intent or intent.status != "pending":
             return False
         tenant = await db.get(User, intent.tenant_id)
-    return bool(tenant and tenant.is_active and tenant.id == int(user_id)
-                and tenant.report_email_verified_at and tenant.report_email == row.recipient)
+    if not tenant or not tenant.is_active or tenant.id != int(user_id):
+        return False
+    if row.dedupe_key.startswith("wa:"):
+        return tenant.whatsapp == row.recipient
+    return bool(tenant.report_email_verified_at and tenant.report_email == row.recipient)
 
 
 async def run_collection():
     async with SessionLocal() as db:
         await collect(db, today_in_bogota())
-
-
-async def send_mobile(db, tenant, cid, today, channel, total):
-    """Relay must honor Idempotency-Key even when its response is lost."""
-    key = f"{channel}:{cid}:{today.isoformat()}"
-    if await db.scalar(select(AuditEvent.id).where(
-        AuditEvent.action == "collection.accepted", AuditEvent.entity_id == key
-    )):
-        return
-    phone = re.sub(r"[ ()-]", "", tenant.phone or "")
-    sender = preferences().get("whatsapp") if channel == "whatsapp" else None
-    status = "unconfigured"
-    if not re.fullmatch(r"[+][1-9][0-9]{7,14}", phone):
-        status = "invalid_phone"
-    elif relay_ready() and (channel == "sms" or sender):
-        try:
-            async with httpx.AsyncClient(timeout=8, follow_redirects=False) as client:
-                response = await client.post(settings.messaging_relay_url,
-                    headers={"Authorization": "Bearer " + settings.messaging_relay_token.get_secret_value(),
-                             "Idempotency-Key": key},
-                    json={"channel": channel, "from": sender, "to": phone,
-                          "text": f"Recordatorio de alquiler. Saldo al {today}: {total} COP. "
-                                  "Consulta tus obligaciones en la plataforma. Si ya pagaste, verifica el estado."})
-                status = "accepted" if response.is_success else "failed"
-        except httpx.HTTPError:
-            status = "failed"
-    db.add(AuditEvent(entity_type="collection", entity_id=key, action="collection." + status,
-                      details={"channel": channel, "contract_id": cid}))

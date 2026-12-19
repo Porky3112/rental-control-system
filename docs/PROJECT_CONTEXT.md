@@ -1,5 +1,9 @@
 # Contexto del proyecto
 
+## 2026-12-19 — Preferencias de entrega y Baileys
+
+Los cuatro roles nuevos requieren WhatsApp internacional independiente del teléfono contractual. Cuentas anteriores mantienen teléfono y comienzan con WhatsApp vacío, sin inferir consentimiento. Configuración ofrece recepción por correo, WhatsApp o ambos. Si cambia el número se restaura el correo. Administración y superadministración gestionan los dos correos del sistema. Solo superadministración vincula WhatsApp y administra la marca. Se conserva la conciliación automática anterior, sin usar cédulas ni cambiar el QR bancario.
+
 ## 2026-12-18 — Mi perfil
 
 Configuración → Mi perfil muestra los datos de la sesión en solo lectura para los cuatro roles. La fecha corresponde al alta de la cuenta en Colombia. El correo de reportes sigue separado.

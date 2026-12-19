@@ -30,5 +30,5 @@ def sender_address():
 
 
 def relay_ready():
-    return bool(settings.messaging_relay_url.startswith("https://") and
-                settings.messaging_relay_token.get_secret_value())
+    from app.services.whatsapp import installed
+    return installed() and bool(preferences().get("whatsapp"))

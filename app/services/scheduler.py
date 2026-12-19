@@ -2,7 +2,8 @@ import os
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
-from app.services.installation import mailbox, relay_ready
+from app.services.installation import mailbox
+from app.services.whatsapp import installed
 from app.core.config import settings
 from app.core.database import SessionLocal
 from app.services.email_notifications import delivery_is_configured, dispatch_pending_emails
@@ -34,13 +35,12 @@ def start_scheduler() -> None:
             max_instances=1,
             coalesce=True,
         )
-    if delivery_is_configured() or relay_ready():
+    if delivery_is_configured() or installed():
         scheduler.add_job(
             run_collection, trigger="cron", hour="8-20", minute=0, timezone="America/Bogota",
             id="collection-reminders",
             replace_existing=True, max_instances=1, coalesce=True,
         )
-    if delivery_is_configured():
         scheduler.add_job(
             dispatch_pending_emails,
             trigger="interval",

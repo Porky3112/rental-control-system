@@ -1,10 +1,12 @@
 import secrets
+from typing import Literal
+from pydantic import BaseModel
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordRequestForm
-from sqlalchemy import or_, select, update
+from sqlalchemy import and_, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
@@ -71,6 +73,8 @@ async def get_current_user_profile(user: User = Depends(current_user)):
         "id": user.id,
         "email": user.email,
         "full_name": user.full_name,
+        "whatsapp": getattr(user, "whatsapp", None),
+        "delivery_preference": getattr(user, "delivery_preference", "email"),
         "joined_on": created.astimezone(ZoneInfo("America/Bogota")).date(),
         "role": user.role.value,
         "is_active": user.is_active,
@@ -101,7 +105,7 @@ async def update_report_email(
         .where(
             OutboundEmail.status == "pending",
             or_(
-                OutboundEmail.dedupe_key.like(f"%:user:{user.id}"),
+                and_(~OutboundEmail.dedupe_key.startswith("wa:"), OutboundEmail.dedupe_key.like(f"%:user:{user.id}")),
                 OutboundEmail.dedupe_key.like(f"report-email-verification:user:{user.id}:%"),
             ),
         )
@@ -153,3 +157,19 @@ async def verify_report_email(
     user.report_email_verification_expires_at = None
     await db.commit()
     return {"verified": True}
+
+
+class DeliveryChoice(BaseModel):
+    channel: Literal["email", "whatsapp", "both"]
+    whatsapp: str | None = None
+
+
+@router.put("/me/delivery")
+async def choose_delivery(data: DeliveryChoice, db: AsyncSession = Depends(get_db),
+                          user: User = Depends(current_user)):
+    await db.refresh(user, with_for_update=True)
+    if data.channel != "email" and (not user.whatsapp or data.whatsapp != user.whatsapp):
+        raise HTTPException(409, "Confirma con administración tu número de WhatsApp y actualiza la página.")
+    user.delivery_preference = data.channel
+    await db.commit()
+    return {"delivery_preference": data.channel}

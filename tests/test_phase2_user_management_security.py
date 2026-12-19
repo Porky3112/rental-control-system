@@ -40,14 +40,14 @@ from app.schemas import UserCreate
 
 def test_user_create_requires_identity_type_and_number_together():
     with pytest.raises(ValidationError):
-        UserCreate(email="ana@example.com", full_name="Ana Test",
+        UserCreate(whatsapp="+573000000001", email="ana@example.com", full_name="Ana Test",
                    password="SecurePassword123", role=Role.OWNER,
                    identity_type="CC")
 
 
 def test_user_create_rejects_identity_for_admin_roles():
     with pytest.raises(ValidationError):
-        UserCreate(email="admin@example.com", full_name="Admin Test",
+        UserCreate(whatsapp="+573000000001", email="admin@example.com", full_name="Admin Test",
                    password="SecurePassword123", role=Role.ADMIN,
                    identity_type="CC", identity_number="123456789")
 

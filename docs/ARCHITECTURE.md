@@ -1,5 +1,11 @@
 # Arquitectura técnica
 
+## 2026-12-19 — Preferencias de entrega y Baileys
+
+Esta sección sustituye la descripción anterior del adaptador HTTP y SMS. La cola outbound_emails sirve para ambos canales. Las claves wa: separan los mensajes móviles del correo. El despachador vuelve a validar destinatario, preferencia y estado de la obligación. Los recordatorios usan la intersección de canales elegidos por la regla y la persona. Los correos de verificación siguen por correo. Se comprueban los límites del almacenamiento privado para los adjuntos.
+
+FastAPI inicia un proceso Node local por instalación y se comunica mediante flujos privados. Baileys conecta WhatsApp Web, verifica que el número vinculado coincida con el remitente y conserva la sesión en almacenamiento privado. SQLite marca cada clave antes del envío. Un resultado ambiguo queda en review para prevenir duplicados. La aceptación por WhatsApp no acredita lectura. Sin proveedor SMS. La conciliación IMAP sigue independiente.
+
 ## Fase 8 · 18-12-2026
 
 - La configuración pública de marca y las preferencias privadas de instalación usan un archivo JSON reemplazado atómicamente en el directorio privado de contratos. Un cliente por instalación. Las claves permanecen en la configuración del servidor.
