@@ -1,5 +1,9 @@
 # Hoja de ruta
 
+## Banner y consulta de caja
+
+Banner y rango único de caja verificados en Edge. Siguiente objetivo pendiente de habilitación comercial del QR Integrado.
+
 ## QR Integrado Bancolombia pendiente de activación
 
 Preparación interna probada con banco simulado. Integración abierta hasta obtener contrato técnico, habilitar comercio, implementar emisión y verificación de notificaciones y completar una prueba bancaria de extremo a extremo con recibo único.

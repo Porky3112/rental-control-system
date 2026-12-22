@@ -154,9 +154,17 @@ def check_edge(prop, users, password, pdf):
                 assert rows[-2][4:] == ["50000,75", "32000,25"]
                 assert rows[-1][4] == "18000,50"
                 assert any(row[3] == "Pintura" and row[5] == "32000,25" for row in rows)
-                owner.fill("#expense-month", "2099-01")
+                expect(owner.locator("#app > nav header")).to_be_visible()
+                assert owner.locator(".brand-mark").bounding_box()["width"] >= 60
+                owner.fill("#cash-from", "2099-01")
+                owner.fill("#cash-to", "2099-02")
+                expect(owner.locator("#comparison tbody tr")).to_have_count(2)
+                owner.locator("#comparison button").first.click()
+                expect(owner.locator("#monthly-title")).to_contain_text("2099-01")
+                owner.fill("#cash-to", "2099-01")
                 expect(owner.locator("#cash-status")).to_contain_text("Sin movimientos")
-                owner.fill("#expense-month", today_in_bogota().strftime("%Y-%m"))
+                for selector in ("#cash-from", "#cash-to"):
+                    owner.fill(selector, today_in_bogota().strftime("%Y-%m"))
                 expect(owner.locator("#expense-new")).to_be_hidden()
                 expect(owner.locator("#expense-list button")).to_have_count(0)
                 with owner.expect_download(timeout=10000) as download:

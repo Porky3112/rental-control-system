@@ -89,7 +89,7 @@ function clearPhotoUrls() {
 
 function showApp() {
   const brand = document.querySelector('header');
-  (token ? document.querySelector('.module-layout aside') : $('login')).prepend(brand);
+  (token ? document.querySelector('#app > nav') : $('login')).prepend(brand);
   $('login').hidden = Boolean(token);
   $('app').hidden = !token;
   if (token) load();

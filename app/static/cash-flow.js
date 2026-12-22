@@ -45,11 +45,12 @@
   }
 
   window.addEventListener('ca:session-ended', clear);
-  window.addEventListener('ca:cash-period', async () => {
+  window.addEventListener('ca:cash-period', async ({detail}) => {
     clear();
+    if (!detail) return;
     const current = version;
-    const id = $('expense-property').value;
-    const [year, month] = $('expense-month').value.split('-');
+    const id = detail.id;
+    const [year, month] = detail.period.split('-');
     if (!id || !year || !month) return;
     status.textContent = 'Consultando movimientos…';
     try {
@@ -93,35 +94,31 @@
 })();
 
 (() => {
-  const ids = $('cash-ids'), output = $('comparison');
+  const output = $('comparison');
   let version = 0;
-  function reset() {
+  window.addEventListener('ca:session-ended', () => {
     version++;
-    ids.replaceChildren();
     output.replaceChildren();
-    $('compare').reset();
-    $('compare-box').open = false;
-  }
-  window.addEventListener('ca:session-ended', reset);
-  window.addEventListener('ca:properties-loaded', () => {
-    reset();
-    ids.append(new Option('Todas las propiedades', '', true, true),
-      ...properties.map(p => new Option(p.name + ' (#' + p.id + ')', p.id)));
-    $('cash-from').value = $('cash-to').value = new Intl.DateTimeFormat('sv-SE',
-      {timeZone:'America/Bogota',year:'numeric',month:'2-digit'}).format(new Date());
   });
-  $('compare').onsubmit = async event => {
-    event.preventDefault();
+  window.addEventListener('ca:cash-query', async ({detail}) => {
     const current = ++version;
-    const params = new URLSearchParams({start:$('cash-from').value, end:$('cash-to').value});
-    for (const opt of ids.selectedOptions) if (opt.value) params.append('ids', opt.value);
+    output.replaceChildren();
+    if (!detail) return;
+    const {start, end, ids, open} = detail;
+    if (!start || !end || start > end) {
+      output.textContent = 'Selecciona un rango válido. Desde debe ser anterior o igual a Hasta.';
+      return;
+    }
+    if (start === end && ids.length === 1) return;
+    const params = new URLSearchParams({start, end});
+    for (const id of ids) params.append('ids', id);
     output.textContent = 'Consultando…';
     try {
       const data = await request('/finance/comparison?' + params);
       if (current !== version) return;
       const table = element('table');
       const head = table.createTHead().insertRow();
-      for (const title of ['Periodo','Propiedad','Ingresos','Gastos','Neto']) head.append(element('th','',title));
+      for (const title of ['Periodo','Propiedad','Ingresos','Gastos','Neto','Detalle']) head.append(element('th','',title));
       const body = table.createTBody();
       const totals = [0,0,0];
       const money = new Intl.NumberFormat('es-CO',{style:'currency', currency:'COP', minimumFractionDigits:2});
@@ -133,6 +130,9 @@
           row.insertCell().textContent = money.format(value);
           totals[i] += Math.round(Number(value)*100);
         });
+        const button = element('button','secondary','Ver mes');
+        button.onclick = () => open(String(item.property_id), item.period);
+        row.insertCell().append(button);
       }
       const footer = table.createTFoot().insertRow();
       footer.insertCell().colSpan = 2;
@@ -140,5 +140,5 @@
       totals.forEach(value => footer.insertCell().textContent = money.format(value/100));
       output.replaceChildren(table);
     } catch (error) { if (current === version) output.textContent = error.message; }
-  };
+  });
 })();

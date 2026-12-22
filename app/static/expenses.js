@@ -1,6 +1,9 @@
 (() => {
   const property = $('expense-property');
-  const month = $('expense-month');
+  const from = $('cash-from'), to = $('cash-to');
+  const detail = $('monthly-detail');
+  let id, period;
+  const selected = () => Array.from(property.selectedOptions, opt => opt.value).filter(Boolean);
   const form = $('expense-form');
   const message = $('expense-message');
   const list = $('expense-list');
@@ -9,13 +12,13 @@
     style: 'currency', currency: 'COP', minimumFractionDigits: 2, maximumFractionDigits: 2
   });
   const today = () => new Intl.DateTimeFormat('sv-SE', {timeZone: 'America/Bogota'}).format(new Date());
-  const path = () => `/properties/${property.value}/expenses`;
+  const path = () => `/properties/${id}/expenses`;
   let version = 0;
 
   function closeEditor() {
     form.reset();
     form.hidden = true;
-    property.disabled = month.disabled = false;
+    property.disabled = from.disabled = to.disabled = $('cash-refresh').disabled = false;
     $('expense-new').hidden = !isAdmin();
   }
 
@@ -24,33 +27,52 @@
     closeEditor();
     $('expenses').hidden = true;
     property.replaceChildren();
-    month.value = message.textContent = total.textContent = $('expense-heading').textContent = '';
+    detail.hidden = true;
+    from.value = to.value = message.textContent = total.textContent = $('expense-heading').textContent = '';
     list.replaceChildren();
   });
 
   window.addEventListener('ca:properties-loaded', () => {
-    const previous = property.value;
+    const previous = selected();
     closeEditor();
-    property.replaceChildren(...properties.map(p => new Option(`${p.name} (#${p.id})`, p.id)));
-    if (properties.some(p => String(p.id) === previous)) property.value = previous;
-    month.value ||= today().slice(0, 7);
+    property.replaceChildren(new Option('Todas las propiedades', ''),
+      ...properties.map(p => new Option(p.name + ' (#' + p.id + ')', p.id, false, previous.includes(String(p.id)))));
+    if (!selected().length) property.selectedIndex = 0;
+    from.value ||= today().slice(0, 7);
+    to.value ||= from.value;
     $('expenses').hidden = !properties.length;
-    refresh();
+    if (properties.length && currentUser.role !== 'tenant') query();
   });
+
+  function query() {
+    version++;
+    detail.hidden = true;
+    window.dispatchEvent(new Event('ca:cash-period'));
+    const ids = selected(), start = from.value, end = to.value;
+    window.dispatchEvent(new CustomEvent('ca:cash-query', {detail:{start, end, ids, open}}));
+    if (ids.length === 1 && start && start === end) open(ids[0], start);
+  }
+
+  function open(key, value) {
+    if (!form.hidden) return;
+    id = key;
+    period = value;
+    const name = Array.from(property.options).find(opt => opt.value === id).text;
+    $('monthly-title').textContent = name + ' · ' + period;
+    detail.hidden = false;
+    refresh();
+    if (selected().length !== 1 || from.value !== to.value) detail.scrollIntoView({block:'start'});
+  }
 
   async function refresh() {
     const current = ++version;
-    window.dispatchEvent(new Event('ca:cash-period'));
+    window.dispatchEvent(new CustomEvent('ca:cash-period', {detail:{id, period}}));
     list.replaceChildren();
     total.textContent = '';
-    if (!property.value || !month.value) {
-      message.textContent = 'Selecciona una propiedad y un mes.';
-      return;
-    }
-    const [year, period] = month.value.split('-');
+    const [year, number] = period.split('-');
     message.textContent = 'Consultando gastos…';
     try {
-      const data = await request(`${path()}?year=${year}&month=${period}`);
+      const data = await request(`${path()}?year=${year}&month=${number}`);
       if (current !== version) return;
       total.textContent = 'Total pagado · ' + currency.format(data.total);
       message.textContent = data.items.length ? '' : 'Sin gastos registrados este mes.';
@@ -73,7 +95,7 @@
             button.disabled = true;
             try {
               await request(`${path()}/${item.id}/void`, {method: 'POST', body: new URLSearchParams({reason})});
-              if (current === version) await refresh();
+              if (current === version) { query(); if (detail.hidden) open(id, period); }
             } catch (error) {
               if (current === version) message.textContent = error.message;
               button.disabled = false;
@@ -88,16 +110,20 @@
     }
   }
 
-  property.addEventListener('change', refresh);
-  $('cash-refresh').addEventListener('click', refresh);
-  month.addEventListener('change', refresh);
+  property.addEventListener('change', () => {
+    if (selected().length) property.options[0].selected = false;
+    else property.selectedIndex = 0;
+    query();
+  });
+  $('cash-refresh').addEventListener('click', query);
+  for (const field of [from, to]) field.addEventListener('change', query);
   $('expense-cancel').addEventListener('click', closeEditor);
   $('expense-new').addEventListener('click', () => {
-    property.disabled = month.disabled = $('expense-new').hidden = true;
-    $('expense-heading').textContent = property.selectedOptions[0].text;
+    property.disabled = from.disabled = to.disabled = $('cash-refresh').disabled = $('expense-new').hidden = true;
+    $('expense-heading').textContent = $('monthly-title').textContent;
     const date = form.elements.paid_on;
     date.max = today();
-    date.value = month.value && month.value < date.max.slice(0, 7) ? month.value + '-01' : date.max;
+    date.value = period < date.max.slice(0, 7) ? period + '-01' : date.max;
     form.hidden = false;
     form.elements.concept.focus();
   });
@@ -111,9 +137,11 @@
     try {
       await request(path(), {method: 'POST', body});
       if (current !== version) return;
-      month.value = body.get('paid_on').slice(0, 7);
+      const paid = body.get('paid_on').slice(0, 7);
       closeEditor();
-      await refresh();
+      if (paid < from.value || paid > to.value) from.value = to.value = paid;
+      query();
+      if (detail.hidden) open(id, paid);
     } catch (error) {
       if (current === version) message.textContent = error.message;
     } finally {

@@ -1,5 +1,9 @@
 # Historial de cambios y validación
 
+## Banner y consulta de caja
+
+Se unificaron el banner y la consulta de caja en app/static/{app.js,layout.css,index.html,cash-flow.js,expenses.js}. Se actualizaron tests/integration/{test_phase3_finance_http.py,test_phase6_expenses.py} y los documentos CHANGELOG, PROJECT_CONTEXT y ROADMAP. Suite protegida con Edge y PostgreSQL aislado (expense_lifecycle y polish_workflows): 2 passed, 125 deselected in 35.53s. Sin migración ni despliegue.
+
 ## QR Integrado Bancolombia pendiente de activación
 
 Preparación interna sin despliegue ni migración. Cambian app/main.py, app/routers/{bank_qr,finance}.py, app/services/finance.py, app/static/{index.html,app.js,payment-channels.js}, tests/integration/test_phase3_finance_http.py y los cinco documentos de seguimiento. Suite protegida en PostgreSQL aislado con Edge (bank_qr_boundary, channel_to_registered_receipt y payment_declaration_exact_confirmation): 3 passed, 124 deselected in 30.38s. Banco simulado, importe distinto en revisión, reintento sin doble recibo y permisos por cuenta. Edge verificó el estado inactivo. Falta probar emisión y notificación reales.

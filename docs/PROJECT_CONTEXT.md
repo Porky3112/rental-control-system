@@ -1,5 +1,9 @@
 # Contexto del proyecto
 
+## Banner y consulta de caja
+
+El banner azul agrupa marca y sesión. Caja y gastos usa Desde y Hasta para una o varias propiedades. El mismo mes en ambos campos con una propiedad abre el detalle directamente. Para varios resultados, Ver mes conserva los filtros y abre los movimientos, CSV y gastos de esa fila.
+
 ## QR Integrado Bancolombia pendiente de activación
 
 El comercio aún no tiene habilitado QR Integrado. Configuración informa el estado. Administración ve nombre, contrato y terminación del documento cuando existe. La referencia única distingue cobros del mismo inquilino. Se conserva el correo y el QR estático sin recargo adicional.

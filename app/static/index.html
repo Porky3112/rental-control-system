@@ -261,21 +261,14 @@
           <h2>Flujo de caja por propiedad</h2>
           <button id="cash-refresh" class="secondary" type="button">Actualizar</button>
         </div>
-        <div class="toolbar">
-          <label>Propiedad<select id="expense-property"></select></label>
-          <label>Mes de pago<input type="month" id="expense-month" required></label>
+        <div id="compare" class="toolbar">
+          <label>Desde<input type="month" required id="cash-from"></label>
+          <label>Hasta<input type="month" required id="cash-to"></label>
+          <label>Propiedades (Ctrl para varias)<select id="expense-property" multiple size="3"></select></label>
         </div>
-        <details id="compare-box">
-          <summary>Comparar meses y propiedades</summary>
-          <form id="compare" class="toolbar">
-            <label>Desde<input type="month" required id="cash-from"></label>
-            <label>Hasta<input type="month" required id="cash-to"></label>
-            <label>Propiedades (Ctrl para varias)<select id="cash-ids" multiple size="4"></select></label>
-            <button>Comparar</button>
-          </form>
-          <div id="comparison" role="status"></div>
-        </details>
-        <h3>Detalle mensual de la propiedad seleccionada</h3>
+        <div id="comparison" role="status"></div>
+        <div id="monthly-detail" hidden>
+        <h3 id="monthly-title"></h3>
         <div id="cash-stats" class="stats"></div>
         <div class="section-head">
           <h3>Movimientos en COP</h3>
@@ -301,6 +294,7 @@
         <p id="expense-message" role="status"></p>
         <strong id="expense-total"></strong>
         <div id="expense-list" class="user-list"></div>
+        </div>
       </section>
 
       <section id="property-module" class="panel property-module" hidden>
