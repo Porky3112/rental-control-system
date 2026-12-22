@@ -1,5 +1,9 @@
 # Historial de cambios y validación
 
+## Título en mayúsculas
+
+app/static/layout.css e index.html y documentos CHANGELOG, PROJECT_CONTEXT y ROADMAP. Vista estática en Edge a 1440 y 390 px sin desbordamiento de cabecera. Sin despliegue.
+
 ## Tipografía y menú lateral
 
 Ajuste visual de app/static/layout.css e index.html y actualización de CHANGELOG, PROJECT_CONTEXT y ROADMAP. Vista estática local en Edge a 1440 y 390 px: título visible, cabecera sin desbordamiento horizontal y degradado aplicado en ambos tamaños. Sin cambios de servidor ni despliegue.

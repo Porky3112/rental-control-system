@@ -1,5 +1,9 @@
 # Hoja de ruta
 
+## Título en mayúsculas
+
+Título con remates revisado en Edge. Sigue pendiente la habilitación bancaria.
+
 ## Tipografía y menú lateral
 
 Ajuste de tipografía y menú verificado en Edge. Pendiente la habilitación comercial del QR Integrado.

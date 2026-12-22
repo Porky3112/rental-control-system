@@ -1,5 +1,9 @@
 # Contexto del proyecto
 
+## Título en mayúsculas
+
+La marca se presenta en mayúsculas con Rockwell en negrita o una fuente serif disponible en el dispositivo.
+
 ## Tipografía y menú lateral
 
 La cabecera usa tipografía de sistema seminegrita y la barra de módulos continúa el degradado azul con texto claro.

@@ -1,7 +1,7 @@
 body { background:#f2f6fb; --accent:#2365ac; --rail:248px }
 .shell { margin:0; max-width:none; padding:0 }
 header { margin:0; color:white }
-header h1 { font-family:"Segoe UI Variable Display","Segoe UI",system-ui,sans-serif; font-weight:600; letter-spacing:-.025em; color:inherit; line-height:1.2; overflow-wrap:anywhere }
+header h1 { font-family:Rockwell,Georgia,"DejaVu Serif",serif; font-weight:700; text-transform:uppercase; letter-spacing:-.015em; color:inherit; line-height:1.2; overflow-wrap:anywhere }
 header p { color:#c0d6ed }
 .brand-mark { background:linear-gradient(140deg,#4295ed,#175b9e); flex:none; overflow:hidden }
 .signature { display:flex; gap:12px; align-items:center; font-size:13px; font-weight:600; color:var(--navy) }
