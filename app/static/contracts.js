@@ -117,6 +117,8 @@
       actions.append(file, actionButton(c.signed_available ? 'Nueva versión firmada' : 'Cargar PDF firmado', 'secondary', () => file.click()));
     }
     if (c.signed_available) actions.append(actionButton('Descargar firmado', 'secondary', () => downloadPdf(c.id, true)));
+    actions.append(actionButton('Para firmar', 'secondary', () =>
+      downloadPrivate('/contracts/' + c.id + '/for-signing', 'para-firmar-' + c.id + '.pdf')));
     if (c.document_available) {
       actions.append(actionButton('Descargar PDF', 'secondary', () => downloadPdf(c.id)));
     } else if (admin()) {

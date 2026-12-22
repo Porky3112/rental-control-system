@@ -1,5 +1,11 @@
 # Historial de cambios y validación
 
+## 2026-12-22 — Presentación y documentos de cobro
+
+Nueva vista azul de ingreso y navegación con FNGO, filtros de igual tamaño, plantilla PDF para firma en configuración y comprobantes múltiples en referencias y pagos. Aprobación manual sin cambios, pendiente de definición del cliente. Archivos en app/main.py, app/routers/files.py, app/static/{app.js,contracts.js,files.js,fngo.png,index.html,layout.css,modules.js,payment-channels.js}, tests/integration/test_phase3_finance_http.py y cinco documentos principales.
+
+Suite protegida filtrada en alquileres_test con POLISH_EDGE, CHANNELS_EDGE y PHASE5_EDGE. 16 aprobadas, 110 deseleccionadas en 55,65 s. Incluye permisos sobre adjuntos, descarga desde el pago asociado, campos de plantilla, restauración, conservación del firmado, carga web múltiple y geometría de filtros. Demo reiniciada en 18009. Sin migración ni despliegue productivo.
+
 ## 2026-12-19 — Preferencias de entrega y Baileys
 
 Separación de teléfono y WhatsApp obligatorio al crear usuarios. Preferencias de recepción, dos correos administrativos con etiquetas sencillas, selección de canales sin SMS, vinculación de empresa por QR y cola de mensajes y PDF con Baileys. No cambia el mecanismo de conciliación bancaria.

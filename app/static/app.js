@@ -88,6 +88,8 @@ function clearPhotoUrls() {
 }
 
 function showApp() {
+  const brand = document.querySelector('header');
+  (token ? document.querySelector('.module-layout aside') : $('login')).prepend(brand);
   $('login').hidden = Boolean(token);
   $('app').hidden = !token;
   if (token) load();
@@ -505,7 +507,7 @@ async function refreshFinanceReview() {
       card.append(element('h4','',`${intent.property} · ${intent.reference}`),element('p','',`$ ${Number(intent.amount).toLocaleString('es-CO')} · ${intent.allocations.map(row=>`obligación #${row.obligation_id}: $${Number(row.amount).toLocaleString('es-CO')}`).join(' · ')}`));
       const date=document.createElement('input');date.type='datetime-local';const now=new Date();date.value=new Date(now.getTime()-now.getTimezoneOffset()*60000).toISOString().slice(0,16);date.setAttribute('aria-label','Fecha y hora del pago');
       const confirm=element('button','','Confirmar pago');confirm.type='button';confirm.addEventListener('click',async()=>{try{const result=await request(`/finance/payment-intents/${intent.id}/confirm`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({paid_at:new Date(date.value).toISOString()})});await refreshFinanceReview();await refreshObligations();message.textContent='Pago confirmado. ';const receipt=element('a','button secondary','Descargar recibo PDF');attachReceiptDownload(receipt,result.receipt,result.id);message.append(receipt);}catch(error){message.textContent=error.message;}});
-      card.append(date,confirm);list.append(card);
+      card.append(proofPanel('intent', intent.id), date,confirm);list.append(card);
     });
     const noticeStatusLabel = {pending:'Avisos bancarios pendientes',matched:'Avisos bancarios conciliados',rejected:'Avisos bancarios rechazados'}[noticeStatus];
     list.append(element('h3','',noticeStatusLabel));
@@ -549,7 +551,7 @@ async function refreshFinanceReview() {
     });
     list.append(element('h3','','Pagos registrados'));
     if(!recorded.length)list.append(element('p','empty-state','Aún no hay pagos registrados.'));
-    recorded.forEach(payment=>{const row=element('article','user-card');row.append(element('p','',`Contrato #${payment.contract_id} · $ ${Number(payment.amount).toLocaleString('es-CO')} · ${new Date(payment.paid_at).toLocaleString('es-CO')} · ${payment.status} · Ref. ${payment.reference}`));const receipt=element('a','button secondary','Descargar recibo PDF');attachReceiptDownload(receipt,`/api/payments/${payment.id}/receipt`,payment.id);row.append(receipt);list.append(row);});
+    recorded.forEach(payment=>{const row=element('article','user-card');row.append(element('p','',`Contrato #${payment.contract_id} · $ ${Number(payment.amount).toLocaleString('es-CO')} · ${new Date(payment.paid_at).toLocaleString('es-CO')} · ${payment.status} · Ref. ${payment.reference}`));const receipt=element('a','button secondary','Descargar recibo PDF');attachReceiptDownload(receipt,`/api/payments/${payment.id}/receipt`,payment.id);row.append(receipt, proofPanel('payment',payment.id));list.append(row);});
   } catch(error) { message.textContent=error.message; }
 }
 
@@ -1013,7 +1015,7 @@ $('manual').onsubmit = async event => {
     status.textContent = 'Pago registrado. ';
     const receipt = element('a','button secondary','Descargar recibo PDF');
     attachReceiptDownload(receipt,result.receipt,result.id);
-    status.append(receipt);
+    status.append(receipt, proofPanel('payment', result.id));
     await refreshObligations();
     await refreshFinanceReview();
   } catch (error) { status.textContent = error.message; }

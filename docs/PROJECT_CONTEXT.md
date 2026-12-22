@@ -1,5 +1,9 @@
 # Contexto del proyecto
 
+## 2026-12-22 — Presentación y documentos de cobro
+
+Configuración permite a los dos roles administrativos activar una plantilla PDF sin firmar por instalación. Contratos → Para firmar aplica la plantilla vigente al descargar. Se conservan el documento original automático y las versiones firmadas. En Pagar y Revisión de pagos se pueden adjuntar varios soportes de transferencia. Adjuntar no acredita el pago. El inicio y el menú lateral mantienen el azul de la aplicación e incluyen el crédito discreto de FNGO.
+
 ## 2026-12-19 — Preferencias de entrega y Baileys
 
 Los cuatro roles nuevos requieren WhatsApp internacional independiente del teléfono contractual. Cuentas anteriores mantienen teléfono y comienzan con WhatsApp vacío, sin inferir consentimiento. Configuración ofrece recepción por correo, WhatsApp o ambos. Si cambia el número se restaura el correo. Administración y superadministración gestionan los dos correos del sistema. Solo superadministración vincula WhatsApp y administra la marca. Se conserva la conciliación automática anterior, sin usar cédulas ni cambiar el QR bancario.

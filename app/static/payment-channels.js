@@ -164,6 +164,7 @@
         copyButton('Copiar referencia', intent.reference), copyButton('Copiar concepto', concept),
         copyButton('Copiar valor', String(intent.amount)));
     }
+    card.append(proofPanel('intent', intent.id));
     if (paid && intent.payment_id) {
       const link = element('a', 'button secondary', 'Descargar recibo PDF');
       attachReceiptDownload(link, '/payments/' + intent.payment_id + '/receipt', intent.payment_id);
@@ -221,6 +222,6 @@
   $('pay-choose').onclick = () => document.querySelector('[aria-controls="obligation-module"]').click();
   $('pay-refresh').onclick = refreshPay;
   setInterval(() => {
-    if (!document.hidden && $('pay-module').classList.contains('current-module')) refreshPay();
+    if (!document.hidden && !$('pay-references').querySelector('details[open]') && $('pay-module').classList.contains('current-module')) refreshPay();
   }, 30000);
 })();

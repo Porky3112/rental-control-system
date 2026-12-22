@@ -1,5 +1,9 @@
 # Hoja de ruta
 
+## 2026-12-22 — Presentación y documentos de cobro
+
+Implementados diseño de acceso y navegación, filtros de cartera alineados, modelo PDF de empresa y carga múltiple de soportes. Pendiente que el cliente aclare la búsqueda de obligaciones para aprobación manual. Se conserva el flujo de aprobación previo. Continúan pendientes las validaciones externas de mensajería y conciliación.
+
 ## 2026-12-19 — Preferencias de entrega y Baileys
 
 Se sustituye el conector genérico de fase 8 por Baileys y se retira SMS. Pendiente validar con un número de empresa autorizado en un piloto Linux, incluidos vinculación, reconexión, reportes y adjuntos. El cambio de referencia y el QR dinámico quedan aplazados hasta la definición del cliente. Pendiente también la validación bancaria real de la fase anterior.

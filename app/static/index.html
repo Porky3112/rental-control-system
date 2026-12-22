@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Control de Alquileres</title>
   <link rel="stylesheet" href="/static/styles.css">
+  <link rel="stylesheet" href="/static/layout.css">
 </head>
 <body>
   <main class="shell">
@@ -17,7 +18,10 @@
     </header>
 
     <section id="login" class="panel login">
-      <h2>Ingresar</h2>
+      <div class="login-copy">
+      <span class="eyebrow">Acceso seguro</span>
+      <h2>Iniciar sesión</h2>
+      <p>Ingresa con tu correo y contraseña para continuar.</p>
       <form id="login-form">
         <label>Correo electrónico
           <input id="email" type="email" required autocomplete="username">
@@ -28,6 +32,8 @@
         <button type="submit">Ingresar</button>
         <p id="login-error" class="error" role="alert"></p>
       </form>
+      <div class="signature"><span><img src="/static/fngo.png" alt="FNGO"></span><div>Desarrollado por FNGO<small>Acceso exclusivo para usuarios autorizados</small></div></div>
+      </div>
     </section>
     <p id="email-link-status" class="message" role="status"></p>
 
@@ -39,6 +45,7 @@
 
       <div class="module-layout">
       <aside>
+        <div class="sidebar-title">Módulos</div>
         <nav id="module-menu" aria-label="Módulos"></nav>
         <label class="mobile-module">Módulo<select id="module-select"></select></label>
       </aside>
@@ -77,6 +84,22 @@
           <button type="submit">Guardar y verificar</button>
         </form>
         <p id="report-email-status" class="message" role="status"></p>
+        <section id="template" hidden>
+          <h3>Plantilla de contrato para firmar</h3>
+          <p id="template-current"></p>
+          <p>Usa un PDF sin firmar de hasta 10 MB. En Contratos, «Para firmar» usa la plantilla vigente. La copia original y el PDF firmado se conservan por separado.</p>
+          <details><summary>Cómo rellenar los datos automáticamente</summary>
+          <p>En el PDF crea campos de texto con estos nombres exactos: contrato, propiedad, direccion, propietario, inquilino, inicio, fin, canon, dia_pago. Un PDF sin esos campos se descarga sin cambios.</p></details>
+          <form id="template-form" class="inline-form">
+            <label>PDF de la empresa<input type="file" name="file" accept="application/pdf" required></label>
+            <button>Usar plantilla</button>
+          </form>
+          <div id="template-actions" hidden>
+            <button id="template-download" class="secondary">Descargar plantilla</button>
+            <button id="template-restore" class="secondary">Volver a la plantilla del sistema</button>
+          </div>
+          <p id="template-message" role="status"></p>
+        </section>
         <div id="company" hidden>
           <h3>Empresa y comunicaciones</h3>
           <form id="company-form" class="form-grid">
@@ -192,13 +215,10 @@
       </section>
 
       <section id="portfolio-module" class="panel" hidden>
-        <div class="section-head">
-          <h2>Cartera por propiedad</h2>
-          <label>Desde
-            <input id="portfolio-month" type="month" required>
-          </label>
-        </div>
-        <div class="toolbar"><label>Hasta (opcional)<input id="portfolio-end" type="month"></label>
+        <h2>Cartera por propiedad</h2>
+        <div class="toolbar portfolio-filters">
+          <label>Desde<input id="portfolio-month" type="month" required></label>
+          <label>Hasta (opcional)<input id="portfolio-end" type="month"></label>
           <label>Buscar<input type="search" id="portfolio-search" placeholder="Inquilino, propiedad, contrato o valor"></label></div>
         <p id="portfolio-status" role="status"></p>
         <div id="portfolio-results"></div>
@@ -213,7 +233,7 @@
             <label>Fecha y hora local del pago<input type="datetime-local" id="manual-date" required></label>
             <button>Registrar y generar recibo</button>
           </form>
-          <p role="status" id="manual-result"></p>
+          <div role="status" id="manual-result"></div>
         </details>
         <label>Estado de avisos bancarios
           <select id="bank-notice-filter" aria-label="Estado de avisos bancarios">
@@ -512,10 +532,11 @@
       </div>
     </section>
 
-    <footer>Control de Alquileres · Gestión clara, información trazable</footer>
+    <footer><div class="signature"><span><img src="/static/fngo.png" alt="FNGO"></span>Desarrollado por FNGO</div></footer>
   </main>
   <script src="/static/modules.js"></script>
   <script src="/static/app.js"></script>
+  <script src="/static/files.js"></script>
   <script src="/static/payment-channels.js"></script>
   <script src="/static/installation.js"></script>
   <script src="/static/reminders.js"></script>

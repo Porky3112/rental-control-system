@@ -11,7 +11,7 @@ from app.core.database import SessionLocal, engine
 from app.core.security import hash_password
 from app.models.entities import Role, User
 from app.routers import admin, auth, contracts, payments, property_admin, contract_reconstruction, obligations, finance
-from app.routers import expenses
+from app.routers import expenses, files
 from app.services.scheduler import start_scheduler, stop_scheduler
 from app.services.whatsapp import stop as stop_whatsapp
 
@@ -61,6 +61,7 @@ app.include_router(property_admin.router)
 app.include_router(payments.router)
 app.include_router(finance.router)
 app.include_router(expenses.router)
+app.include_router(files.router)
 app.mount("/static", StaticFiles(directory="app/static"), name="static")
 
 

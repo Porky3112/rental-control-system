@@ -1,5 +1,9 @@
 # Arquitectura técnica
 
+## 2026-12-22 — Presentación y documentos de cobro
+
+El router files usa permisos por rol y visibilidad del contrato o referencia. Las versiones de plantilla y los soportes se indexan en AuditEvent mediante identificadores generados en servidor. Un pago asociado a una declaración usa el mismo conjunto de soportes antes y después de la confirmación. La descarga para firma rellena los campos de texto PDF compatibles mediante pypdf sin alterar el archivo de origen. No cambia la emisión automática, el histórico ni la lógica financiera.
+
 ## 2026-12-19 — Preferencias de entrega y Baileys
 
 Esta sección sustituye la descripción anterior del adaptador HTTP y SMS. La cola outbound_emails sirve para ambos canales. Las claves wa: separan los mensajes móviles del correo. El despachador vuelve a validar destinatario, preferencia y estado de la obligación. Los recordatorios usan la intersección de canales elegidos por la regla y la persona. Los correos de verificación siguen por correo. Se comprueban los límites del almacenamiento privado para los adjuntos.

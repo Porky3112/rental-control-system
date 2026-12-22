@@ -1,5 +1,9 @@
 # Operación local, pruebas y datos
 
+## 2026-12-22 — Presentación y documentos de cobro
+
+Respaldar junto con auditoría las carpetas privadas templates bajo CONTRACT_DIR y proofs bajo RECEIPT_DIR. Sin migración. El administrador puede descargar la plantilla activa o restaurar la predeterminada. Campos de texto de formulario admitidos en PDF sin contraseña: contrato, propiedad, direccion, propietario, inquilino, inicio, fin, canon, dia_pago. Los PDF planos se entregan intactos. Revisar el resultado antes de firmar. Comprobantes PDF, JPG y PNG de hasta 10 MB cada uno, cinco por carga. Ajustar el límite de petición del proxy para admitir 50 MB más la envoltura multipart.
+
 ## 2026-12-19 — Preferencias de entrega y Baileys
 
 Reemplaza las instrucciones anteriores de SMS y adaptador HTTP. En Linux instalar Node 24 y pnpm 11, ejecutar pnpm --dir whatsapp install --prod --frozen-lockfile --ignore-scripts y usar un solo proceso de aplicación por instalación. Dockerfile incorpora Node y las dependencias. Antes del despliegue respaldar datos y aplicar las migraciones b716ae812cd9 y c63101b7a901 en el entorno autorizado. Mantener privado, persistente y fuera del repositorio el subdirectorio .whatsapp de CONTRACT_DIR. Contiene credenciales de dispositivo y registro de entregas. Usar HTTPS y restringir permisos al servicio.

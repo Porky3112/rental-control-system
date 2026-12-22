@@ -981,6 +981,21 @@ def test_polish_workflows(tmp_path, monkeypatch):
         assert client.post(signed, headers=manager, files=files).status_code == 200
         assert client.get(signed, headers=reader).content == buffer.getvalue()
         assert client.get(signed, headers=renter).status_code == 403
+        from reportlab.pdfgen.canvas import Canvas
+        from pypdf import PdfReader
+        form_pdf = BytesIO()
+        canvas = Canvas(form_pdf)
+        canvas.acroForm.textfield(name="inquilino", x=30, y=200)
+        canvas.showPage()
+        canvas.save()
+        template = "/api/contract-template"
+        form_files = {"file": ("modelo.pdf", form_pdf.getvalue(), "application/pdf")}
+        assert client.put(template, headers=renter, files=form_files).status_code == 403
+        assert client.put(template, headers=manager, files=form_files).status_code == 200
+        signing = client.get(f"/api/contracts/{cid}/for-signing", headers=reader)
+        assert PdfReader(BytesIO(signing.content)).get_fields()["inquilino"]["/V"] == "Finance Tenant"
+        assert client.get(signed, headers=reader).content == buffer.getvalue()
+        assert client.put(template + "?restore=true", headers=manager).json() == {"custom": False}
         concepts = "/api/charge-concepts"
         concept = client.post(concepts, headers=manager, json={"name": prefix}).json()
         item = concepts + "/" + str(concept["id"])
@@ -1002,6 +1017,16 @@ def test_polish_workflows(tmp_path, monkeypatch):
                 ))).all())
         assert _run(pending_receipts()) == {number, f"{prefix}.tenant-reports@example.com"}
         assert client.post(endpoint, headers=manager, json=data).status_code == 409
+        intent = client.get("/api/finance/payment-intents", headers=renter).json()[0]
+        target = f"/api/proofs/intent/{intent['id']}"
+        proofs = [("files", files["file"]), ("files", form_files["file"])]
+        assert client.post(target, headers=_login(client, other), files=proofs).status_code == 404
+        assert client.post(target, headers=renter, files=proofs).json() == {"count": 2}
+        payment_target = "/api/proofs/payment/" + str(result.json()["id"])
+        saved = client.get(payment_target, headers=manager).json()
+        assert len(saved) == 2
+        assert client.get(payment_target + "/" + str(saved[0]["id"]), headers=manager).content == buffer.getvalue()
+        assert client.get(target, headers=reader).status_code == 403
         period = today_in_bogota().strftime("%Y-%m")
         url = f"/api/finance/comparison?start={period}&end={period}&ids={pid}"
         assert client.get(url, headers=renter).status_code == 403
@@ -1013,6 +1038,9 @@ def test_polish_workflows(tmp_path, monkeypatch):
                 page = _browser_login(browser, client, admin)
                 expect(page.locator("#property-module #overview")).to_be_visible(timeout=15000)
                 page.click('[aria-controls="portfolio-module"]')
+                sizes = page.locator(".portfolio-filters input").evaluate_all(
+                    "els => els.map(e => [e.offsetWidth, e.offsetHeight, e.offsetTop])")
+                assert len(sizes) == 3 and all(abs(a-b) <= 1 for size in sizes for a,b in zip(size, sizes[0]))
                 page.fill("#portfolio-search", prefix)
                 assert page.locator("#portfolio-results").evaluate("e => e.scrollWidth <= e.clientWidth")
                 expect(page.locator("#portfolio-results tbody tr")).to_have_count(1)
@@ -1023,6 +1051,11 @@ def test_polish_workflows(tmp_path, monkeypatch):
                 page.once("dialog", lambda dialog: dialog.accept())
                 page.click("#manual button")
                 expect(page.locator("#manual-result")).to_contain_text("Pago registrado", timeout=15000)
+                page.click("#manual-result summary")
+                upload = {"name":"pago.pdf", "mimeType":"application/pdf", "buffer":buffer.getvalue()}
+                page.set_input_files("#manual-result input", [upload, upload])
+                page.click("#manual-result button")
+                expect(page.locator("#manual-result .proof-list button")).to_have_count(2)
                 page.click('[aria-controls="expenses"]')
                 page.click("#compare-box summary")
                 page.select_option("#cash-ids", str(pid))
@@ -1030,6 +1063,10 @@ def test_polish_workflows(tmp_path, monkeypatch):
                 expect(page.locator("#comparison")).to_contain_text(prefix)
                 page.click('[aria-controls="report-email-module"]')
                 expect(page.locator("#company-form [name=name]")).to_have_value("Prueba")
+                page.set_input_files("#template-form input", upload)
+                page.once("dialog", lambda dialog: dialog.accept())
+                page.click("#template-form button")
+                expect(page.locator("#template-current")).to_contain_text("empresa")
                 page.click("#wa-panel summary")
                 page.click("#wa-pair")
                 expect(page.locator("#wa-state")).to_contain_text("pausada")
