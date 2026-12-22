@@ -1,5 +1,9 @@
 # Historial de cambios y validación
 
+## Tipografía y menú lateral
+
+Ajuste visual de app/static/layout.css e index.html y actualización de CHANGELOG, PROJECT_CONTEXT y ROADMAP. Vista estática local en Edge a 1440 y 390 px: título visible, cabecera sin desbordamiento horizontal y degradado aplicado en ambos tamaños. Sin cambios de servidor ni despliegue.
+
 ## Comparar propiedades y encabezado
 
 Se restauró Comparar en Caja y gastos y se añadió selección múltiple a Cartera. Banner integrado en la navegación con iluminación suave y recursos versionados. Archivos app/static/{index.html,layout.css,app.js,expenses.js}, tests/integration/{test_phase3_finance_http.py,test_phase6_expenses.py}, CHANGELOG, PROJECT_CONTEXT y ROADMAP. Edge y PostgreSQL aislado, expense_lifecycle y polish_workflows: 2 passed, 125 deselected in 35.81s. Captura revisada en 1280 × 720 y HTML de demo comprobado. Sin despliegue.

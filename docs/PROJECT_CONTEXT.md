@@ -1,5 +1,9 @@
 # Contexto del proyecto
 
+## Tipografía y menú lateral
+
+La cabecera usa tipografía de sistema seminegrita y la barra de módulos continúa el degradado azul con texto claro.
+
 ## Comparar propiedades y encabezado
 
 En Caja y gastos y Cartera se puede elegir una propiedad, varias con Ctrl o todas y pulsar Comparar. Caja muestra movimientos por fecha de pago y Cartera las obligaciones que cumplen los filtros.

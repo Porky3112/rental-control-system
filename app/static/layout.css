@@ -1,7 +1,7 @@
 body { background:#f2f6fb; --accent:#2365ac; --rail:248px }
 .shell { margin:0; max-width:none; padding:0 }
 header { margin:0; color:white }
-header h1 { color:inherit; line-height:1.2; overflow-wrap:anywhere }
+header h1 { font-family:"Segoe UI Variable Display","Segoe UI",system-ui,sans-serif; font-weight:600; letter-spacing:-.025em; color:inherit; line-height:1.2; overflow-wrap:anywhere }
 header p { color:#c0d6ed }
 .brand-mark { background:linear-gradient(140deg,#4295ed,#175b9e); flex:none; overflow:hidden }
 .signature { display:flex; gap:12px; align-items:center; font-size:13px; font-weight:600; color:var(--navy) }
@@ -43,7 +43,7 @@ header p { color:#c0d6ed }
 }
 #app > nav header { margin-right:auto; min-width:0 }
 #app > nav .brand-mark { width:84px; height:84px; font-size:27px; border-radius:18px; grid-template:100% / 100%; box-shadow:0 4px 16px #03132e40 }
-#app > nav h1 { font-size:clamp(19px,1.6vw,26px); color:white }
+#app > nav h1 { font-size:clamp(22px,1.75vw,28px); color:white }
 #app > nav p { color:#cee5ff; font-size:14px }
 #welcome { overflow-wrap:anywhere }
 #logout { flex:none }
@@ -68,13 +68,19 @@ header p { color:#c0d6ed }
   #compare { grid-template-columns:1fr }
 }
 .module-layout { display:grid; grid-template-columns:var(--rail) minmax(0,1fr); gap:0; min-height:calc(100svh - 104px) }
-.module-layout aside { background:var(--navy); align-self:stretch; position:relative; top:auto; padding:14px }
+.module-layout aside {
+  background:
+    radial-gradient(ellipse 115% 320px at 0 16%,#288dee44,transparent),
+    radial-gradient(ellipse 105% 280px at 100% 72%,#48c6f022,transparent),
+    linear-gradient(165deg,#183e66,#0a203b 62%,#112e50);
+  align-self:stretch; position:relative; top:auto; padding:14px;
+}
 .sidebar-title { color:#9bbbdc; padding:8px 14px 16px }
 #module-menu { background:transparent; padding:0; border:0; gap:6px; max-height:none; position:sticky; top:12px }
-#module-menu button { color:#deebf9; font:500 14px Inter,Segoe UI,sans-serif; display:flex; align-items:center; gap:12px; padding:14px 12px }
+#module-menu button { color:#ebf5ff; font:500 14px Inter,Segoe UI,sans-serif; display:flex; align-items:center; gap:12px; padding:14px 12px }
 #module-menu svg { width:19px; height:19px; stroke:currentColor; fill:none; stroke-width:1.7; stroke-linejoin:round; stroke-linecap:round; flex:none }
 #module-menu button:hover { background:#1a416b }
-#module-menu button[aria-current=page] { background:#2466ad; color:white; font-weight:600 }
+#module-menu button[aria-current=page] { background:linear-gradient(110deg,#2268b1,#185389); color:white; font-weight:600 }
 #module-body { padding:clamp(16px,2.4vw,40px); min-width:0 }
 #module-body > .panel { border-color:#e1e8f0; box-shadow:0 4px 18px #14345208; padding:clamp(16px,2vw,32px) }
 #module-body h2 { font-size:21px; letter-spacing:-.025em }

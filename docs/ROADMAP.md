@@ -1,5 +1,9 @@
 # Hoja de ruta
 
+## Tipografía y menú lateral
+
+Ajuste de tipografía y menú verificado en Edge. Pendiente la habilitación comercial del QR Integrado.
+
 ## Comparar propiedades y encabezado
 
 Comparar y banner comprobados en Edge. Continúa pendiente la habilitación comercial del QR Integrado.
