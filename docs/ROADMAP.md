@@ -1,5 +1,9 @@
 # Hoja de ruta
 
+## Comparar propiedades y encabezado
+
+Comparar y banner comprobados en Edge. Continúa pendiente la habilitación comercial del QR Integrado.
+
 ## Banner y consulta de caja
 
 Banner y rango único de caja verificados en Edge. Siguiente objetivo pendiente de habilitación comercial del QR Integrado.

@@ -425,6 +425,26 @@ async function refreshObligations() {
   } catch (error) { $('obligation-message').textContent = error.message; }
 }
 
+function fillPropertyPicker(picker) {
+  const chosen = new Set(Array.from(picker.selectedOptions, option => option.value));
+  picker.replaceChildren(new Option('Todas las propiedades', ''),
+    ...properties.map(p => new Option(p.name + ' (#' + p.id + ')', p.id, false, chosen.has(String(p.id)))));
+  if (!picker.selectedOptions.length) picker.selectedIndex = 0;
+}
+function normalizePicker(picker) {
+  if (!picker.selectedOptions.length) picker.selectedIndex = 0;
+  else if (picker.selectedOptions.length > 1) picker.options[0].selected = false;
+}
+const portfolioPicker = $('portfolio-properties');
+window.addEventListener('ca:properties-loaded', () => {
+  if (isAdmin()) {
+    fillPropertyPicker(portfolioPicker);
+    refreshPortfolio();
+  }
+});
+window.addEventListener('ca:session-ended', () => portfolioPicker.replaceChildren());
+portfolioPicker.onchange = () => { normalizePicker(portfolioPicker); refreshPortfolio(); };
+$('portfolio-compare').onclick = refreshPortfolio;
 $('portfolio-end').onchange = refreshPortfolio;
 $('portfolio-search').oninput = refreshPortfolio;
 function refreshPortfolio() {
@@ -448,7 +468,9 @@ function refreshPortfolio() {
   for (const label of ['Propiedad / Inquilino', 'Mes', 'Facturado', 'Mora causada', 'Pagos aplicados', 'Saldo'])
     header.append(element('th', '', label));
   const body = table.createTBody();
+  const ids = new Set(Array.from(portfolioPicker.selectedOptions, option => option.value).filter(Boolean));
   for (const o of financeObligations) {
+    if (ids.size && !ids.has(String(o.property_id))) continue;
     const period = o.year + '-' + String(o.month).padStart(2, '0');
     if (period < from || period > end) continue;
     const name = o.property + ' (#' + o.property_id + ') · ' + o.tenant_name + ' · Contrato #' + o.contract_id;

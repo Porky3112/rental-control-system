@@ -33,11 +33,8 @@
   });
 
   window.addEventListener('ca:properties-loaded', () => {
-    const previous = selected();
     closeEditor();
-    property.replaceChildren(new Option('Todas las propiedades', ''),
-      ...properties.map(p => new Option(p.name + ' (#' + p.id + ')', p.id, false, previous.includes(String(p.id)))));
-    if (!selected().length) property.selectedIndex = 0;
+    fillPropertyPicker(property);
     from.value ||= today().slice(0, 7);
     to.value ||= from.value;
     $('expenses').hidden = !properties.length;
@@ -111,8 +108,7 @@
   }
 
   property.addEventListener('change', () => {
-    if (selected().length) property.options[0].selected = false;
-    else property.selectedIndex = 0;
+    normalizePicker(property);
     query();
   });
   $('cash-refresh').addEventListener('click', query);

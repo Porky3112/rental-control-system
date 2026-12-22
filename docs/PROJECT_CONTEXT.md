@@ -1,5 +1,9 @@
 # Contexto del proyecto
 
+## Comparar propiedades y encabezado
+
+En Caja y gastos y Cartera se puede elegir una propiedad, varias con Ctrl o todas y pulsar Comparar. Caja muestra movimientos por fecha de pago y Cartera las obligaciones que cumplen los filtros.
+
 ## Banner y consulta de caja
 
 El banner azul agrupa marca y sesión. Caja y gastos usa Desde y Hasta para una o varias propiedades. El mismo mes en ambos campos con una propiedad abre el detalle directamente. Para varios resultados, Ver mes conserva los filtros y abre los movimientos, CSV y gastos de esa fila.

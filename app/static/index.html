@@ -4,19 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Control de Alquileres</title>
-  <link rel="stylesheet" href="/static/styles.css">
-  <link rel="stylesheet" href="/static/layout.css">
+  <link rel="stylesheet" href="/static/styles.css?v=panel3">
+  <link rel="stylesheet" href="/static/layout.css?v=panel3">
 </head>
 <body>
   <main class="shell">
-    <header>
-      <div class="brand-mark">CA</div>
-      <div>
-        <h1>Control de Alquileres</h1>
-        <p>Administración simple y segura</p>
-      </div>
-    </header>
-
     <section id="login" class="panel login">
       <div class="login-copy">
       <span class="eyebrow">Acceso seguro</span>
@@ -38,7 +30,14 @@
     <p id="email-link-status" class="message" role="status"></p>
 
     <section id="app" hidden>
-      <nav>
+      <nav aria-label="Sesión">
+        <header>
+          <div class="brand-mark">CA</div>
+          <div>
+            <h1>Control de Alquileres</h1>
+            <p>Administración simple y segura</p>
+          </div>
+        </header>
         <span id="welcome"></span>
         <button id="logout" class="secondary" type="button">Cerrar sesión</button>
       </nav>
@@ -220,7 +219,10 @@
         <div class="toolbar portfolio-filters">
           <label>Desde<input id="portfolio-month" type="month" required></label>
           <label>Hasta (opcional)<input id="portfolio-end" type="month"></label>
-          <label>Buscar<input type="search" id="portfolio-search" placeholder="Inquilino, propiedad, contrato o valor"></label></div>
+          <label>Buscar<input type="search" id="portfolio-search" placeholder="Inquilino, propiedad, contrato o valor"></label>
+          <label class="portfolio-picker">Propiedades · Ctrl para seleccionar varias<select id="portfolio-properties" multiple size="5"></select></label>
+          <button id="portfolio-compare" type="button">Comparar</button>
+        </div>
         <p id="portfolio-status" role="status"></p>
         <div id="portfolio-results"></div>
       </section>
@@ -259,12 +261,13 @@
       <section id="expenses" class="panel" hidden>
         <div class="section-head">
           <h2>Flujo de caja por propiedad</h2>
-          <button id="cash-refresh" class="secondary" type="button">Actualizar</button>
+
         </div>
         <div id="compare" class="toolbar">
           <label>Desde<input type="month" required id="cash-from"></label>
           <label>Hasta<input type="month" required id="cash-to"></label>
-          <label>Propiedades (Ctrl para varias)<select id="expense-property" multiple size="3"></select></label>
+          <label>Propiedades · Ctrl para seleccionar varias<select id="expense-property" multiple size="5"></select></label>
+          <button id="cash-refresh" type="button">Comparar</button>
         </div>
         <div id="comparison" role="status"></div>
         <div id="monthly-detail" hidden>
@@ -529,14 +532,14 @@
 
     <footer><div class="signature"><span><img src="/static/fngo.png" alt="FNGO"></span>Desarrollado por FNGO</div></footer>
   </main>
-  <script src="/static/modules.js"></script>
-  <script src="/static/app.js"></script>
-  <script src="/static/files.js"></script>
-  <script src="/static/payment-channels.js"></script>
-  <script src="/static/installation.js"></script>
-  <script src="/static/reminders.js"></script>
-  <script src="/static/cash-flow.js"></script>
-  <script src="/static/expenses.js"></script>
-  <script src="/static/contracts.js"></script>
+  <script src="/static/modules.js?v=panel3"></script>
+  <script src="/static/app.js?v=panel3"></script>
+  <script src="/static/files.js?v=panel3"></script>
+  <script src="/static/payment-channels.js?v=panel3"></script>
+  <script src="/static/installation.js?v=panel3"></script>
+  <script src="/static/reminders.js?v=panel3"></script>
+  <script src="/static/cash-flow.js?v=panel3"></script>
+  <script src="/static/expenses.js?v=panel3"></script>
+  <script src="/static/contracts.js?v=panel3"></script>
 </body>
 </html>

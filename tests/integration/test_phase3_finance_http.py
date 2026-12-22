@@ -1042,6 +1042,8 @@ def test_polish_workflows(tmp_path, monkeypatch):
                 sizes = page.locator(".portfolio-filters input").evaluate_all(
                     "els => els.map(e => [e.offsetWidth, e.offsetHeight, e.offsetTop])")
                 assert len(sizes) == 3 and all(abs(a-b) <= 1 for size in sizes for a,b in zip(size, sizes[0]))
+                page.select_option("#portfolio-properties", str(pid))
+                page.click("#portfolio-compare")
                 page.fill("#portfolio-search", prefix)
                 assert page.locator("#portfolio-results").evaluate("e => e.scrollWidth <= e.clientWidth")
                 expect(page.locator("#portfolio-results tbody tr")).to_have_count(1)

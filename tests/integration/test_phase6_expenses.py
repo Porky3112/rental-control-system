@@ -111,6 +111,20 @@ def check_edge(prop, users, password, pdf):
                     return page
 
                 admin = login(0)
+                banner = admin.locator("#app > nav")
+                assert banner.bounding_box()["y"] == 0
+                assert "radial-gradient" in banner.evaluate("e => getComputedStyle(e).backgroundImage")
+                ids = admin.locator("#expense-property option").evaluate_all(
+                    "els => els.slice(1, 3).map(e => e.value)")
+                assert len(ids) == 2
+                admin.select_option("#expense-property", ids)
+                admin.click("#cash-refresh")
+                expect(admin.locator("#comparison tbody tr")).to_have_count(2)
+                admin.select_option("#expense-property", "")
+                admin.click("#cash-refresh")
+                expect(admin.locator("#comparison tbody tr")).to_have_count(
+                    admin.locator("#expense-property option").count() - 1)
+                admin.select_option("#expense-property", str(prop))
                 admin.click('[aria-controls="property-module"]')
                 expect(admin.locator("#expenses")).to_be_hidden()
                 prefix = users[0][1].split("-")[0]

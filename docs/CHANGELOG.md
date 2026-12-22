@@ -1,5 +1,9 @@
 # Historial de cambios y validación
 
+## Comparar propiedades y encabezado
+
+Se restauró Comparar en Caja y gastos y se añadió selección múltiple a Cartera. Banner integrado en la navegación con iluminación suave y recursos versionados. Archivos app/static/{index.html,layout.css,app.js,expenses.js}, tests/integration/{test_phase3_finance_http.py,test_phase6_expenses.py}, CHANGELOG, PROJECT_CONTEXT y ROADMAP. Edge y PostgreSQL aislado, expense_lifecycle y polish_workflows: 2 passed, 125 deselected in 35.81s. Captura revisada en 1280 × 720 y HTML de demo comprobado. Sin despliegue.
+
 ## Banner y consulta de caja
 
 Se unificaron el banner y la consulta de caja en app/static/{app.js,layout.css,index.html,cash-flow.js,expenses.js}. Se actualizaron tests/integration/{test_phase3_finance_http.py,test_phase6_expenses.py} y los documentos CHANGELOG, PROJECT_CONTEXT y ROADMAP. Suite protegida con Edge y PostgreSQL aislado (expense_lifecycle y polish_workflows): 2 passed, 125 deselected in 35.53s. Sin migración ni despliegue.
