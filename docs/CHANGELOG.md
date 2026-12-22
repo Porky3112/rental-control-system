@@ -1,5 +1,10 @@
 # Historial de cambios y validación
 
+## QR Integrado Bancolombia pendiente de activación
+
+Preparación interna sin despliegue ni migración. Cambian app/main.py, app/routers/{bank_qr,finance}.py, app/services/finance.py, app/static/{index.html,app.js,payment-channels.js}, tests/integration/test_phase3_finance_http.py y los cinco documentos de seguimiento. Suite protegida en PostgreSQL aislado con Edge (bank_qr_boundary, channel_to_registered_receipt y payment_declaration_exact_confirmation): 3 passed, 124 deselected in 30.38s. Banco simulado, importe distinto en revisión, reintento sin doble recibo y permisos por cuenta. Edge verificó el estado inactivo. Falta probar emisión y notificación reales.
+
+
 ## 2026-12-22 — Presentación y documentos de cobro
 
 Nueva vista azul de ingreso y navegación con FNGO, filtros de igual tamaño, plantilla PDF para firma en configuración y comprobantes múltiples en referencias y pagos. Aprobación manual sin cambios, pendiente de definición del cliente. Archivos en app/main.py, app/routers/files.py, app/static/{app.js,contracts.js,files.js,fngo.png,index.html,layout.css,modules.js,payment-channels.js}, tests/integration/test_phase3_finance_http.py y cinco documentos principales.

@@ -1,5 +1,10 @@
 # Operación local, pruebas y datos
 
+## QR Integrado Bancolombia pendiente de activación
+
+Solicitar al gerente de cuenta QR Integrado, notificaciones por URL, condiciones de comisión, especificación técnica y entorno de pruebas. Sin adaptador, emisión y notificación devuelven 503. Antes de activar, implementar autenticación bancaria y verificación JWT según el banco, comprobar referencias y reintentos, vencimiento y coexistencia con IMAP en pruebas. No guardar secretos en Git.
+
+
 ## 2026-12-22 — Presentación y documentos de cobro
 
 Respaldar junto con auditoría las carpetas privadas templates bajo CONTRACT_DIR y proofs bajo RECEIPT_DIR. Sin migración. El administrador puede descargar la plantilla activa o restaurar la predeterminada. Campos de texto de formulario admitidos en PDF sin contraseña: contrato, propiedad, direccion, propietario, inquilino, inicio, fin, canon, dia_pago. Los PDF planos se entregan intactos. Revisar el resultado antes de firmar. Comprobantes PDF, JPG y PNG de hasta 10 MB cada uno, cinco por carga. Ajustar el límite de petición del proxy para admitir 50 MB más la envoltura multipart.

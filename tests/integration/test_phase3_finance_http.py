@@ -737,6 +737,7 @@ def test_channel_to_registered_receipt(monkeypatch, tmp_path):
             browser = pw.chromium.launch(channel="msedge")
             manager = _browser_login(browser, client, admin_email)
             manager.click('[aria-controls="report-email-module"]')
+            expect(manager.locator("#bank-qr-status")).to_contain_text("pendiente de habilitación")
             manager.click("#channel-new")
             manager.fill("#channel-form [name=name]", prefix)
             manager.fill("#channel-form [name=destination]", destination)
@@ -1095,3 +1096,67 @@ def test_polish_workflows(tmp_path, monkeypatch):
                 browser.close()
     finally:
         _run(_cleanup(cid, obs, users, pid, [], prefix))
+
+
+def test_bank_qr_boundary(tmp_path, monkeypatch):
+    from app.routers.bank_qr import bank_adapter, digest, IssuedQR, SettledCredit
+    from fastapi import HTTPException
+    import base64
+    from io import BytesIO
+    from PIL import Image
+    monkeypatch.setattr(settings, "receipt_dir", str(tmp_path))
+    prefix = "qr-" + uuid4().hex
+    admin, owner, tenant, other, cid, obs, users, pid = _run(_seed(prefix))
+    client = TestClient(app)
+    url = "/api/finance/bancolombia"
+    hook = url + "/notification"
+    fingerprints = [digest(prefix, tx) for tx in ("wrong", "ok")]
+    try:
+        renter = _login(client, tenant)
+        body = {"contract_id": cid, "allocations": [{"obligation_id": obs[0], "amount": "500.00"}]}
+        intent = client.post("/api/finance/payment-intents", headers=renter, json=body).json()
+        pending = "/api/finance/payment-intents?status=pending"
+        assert "document_suffix" not in client.get(pending, headers=renter).json()[0]
+        listed = client.get(pending, headers=_login(client, admin)).json()
+        assert next(row for row in listed if row["id"] == intent["id"])["tenant_name"] == "Finance Tenant"
+        endpoint = url + "/intents/" + str(intent["id"]) + "/qr"
+        assert client.post(endpoint, headers=renter).status_code == 503
+        assert client.post(hook, json={"status": "paid"}).status_code == 503
+        pixel = BytesIO()
+        Image.new("RGB", (2, 2)).save(pixel, "PNG")
+
+        class Fixture:
+            merchant = prefix
+            tx = "wrong"
+
+            async def issue(self, reference, amount):
+                assert amount == 500 and reference == intent["reference"]
+                return IssuedQR(reference=reference, amount=amount, currency="COP", merchant=prefix,
+                                operation=prefix, expires=datetime.now(timezone.utc) + timedelta(minutes=15),
+                                png=base64.b64encode(pixel.getvalue()).decode())
+
+            async def verify_credit(self, request):
+                if not request.headers.get("X-Fixture"):
+                    raise HTTPException(403)
+                return SettledCredit(reference=intent["reference"], merchant=prefix, transaction=self.tx,
+                                     operation=prefix, amount=499 if self.tx == "wrong" else 500,
+                                     currency="COP", paid_at=datetime.now(timezone.utc))
+
+        bank = Fixture()
+        app.dependency_overrides[bank_adapter] = lambda: bank
+        assert client.post(endpoint, headers=_login(client, other)).status_code == 404
+        assert client.post(endpoint, headers=renter).status_code == 200
+        assert client.post(hook).status_code == 403
+        headers = {"X-Fixture": "1"}
+        assert client.post(hook, headers=headers).json()["status"] == "pending"
+        assert client.get("/api/payments", headers=renter).json() == []
+        bank.tx = "ok"
+        for _ in range(2):
+            assert client.post(hook, headers=headers).json()["status"] == "matched"
+        payments = client.get("/api/payments", headers=renter).json()
+        assert len(payments) == 1 and payments[0]["source"] == "bancolombia_qr"
+        assert client.get(payments[0]["receipt"], headers=renter).content.startswith(b"%PDF")
+        assert client.post(endpoint, headers=renter).status_code == 409
+    finally:
+        app.dependency_overrides.pop(bank_adapter, None)
+        _run(_cleanup(cid, obs, users, pid, fingerprints, prefix))

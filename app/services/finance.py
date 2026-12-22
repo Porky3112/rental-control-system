@@ -341,7 +341,7 @@ async def confirm_payment_intent(
             actor_id=actor.id if actor else None,
             entity_type="payment",
             entity_id=str(payment.id),
-            action="payment.bank_notice_confirmed" if source == "imap" else "payment.intent_confirmed",
+            action="payment.bank_notice_confirmed" if source in {"imap", "bancolombia_qr"} else "payment.intent_confirmed",
             details={
                 "contract_id": locked.contract_id,
                 "payment_intent_id": locked.id,
@@ -403,6 +403,8 @@ async def process_bank_payment_notice(
     sender_is_authenticated: bool,
     parsed: dict | None,
     parse_error: str,
+    source: str = "imap",
+    review_only: str = "",
 ) -> dict:
     """Auto-confirm only an allowlisted sender with an exact pending declaration."""
     existing = await db.scalar(
@@ -435,7 +437,9 @@ async def process_bank_payment_notice(
         raise
 
     reason = ""
-    if not sender_is_allowed:
+    if review_only:
+        reason = review_only
+    elif not sender_is_allowed:
         reason = "Remitente no autorizado; requiere revisión administrativa"
     elif not sender_is_authenticated:
         reason = "No se pudo validar DMARC desde el servidor de correo confiable; requiere revisión administrativa"
@@ -468,7 +472,7 @@ async def process_bank_payment_notice(
                         intent=intent,
                         paid_at=parsed["paid_at"],
                         actor=None,
-                        source="imap",
+                        source=source,
                         external_id=fingerprint,
                         raw={"sender": sender, "fingerprint": fingerprint},
                         notice=notice,

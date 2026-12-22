@@ -5,6 +5,46 @@
   let editing = null;
   let qr = null;
   let revision = 0;
+  const orders = new Map();
+  const bankStatus = () => request('/finance/bancolombia/status').catch(() => ({available:false}));
+
+  function bankButton(intent) {
+    const box = element('div', 'bank-qr');
+    const button = element('button', '', 'Generar QR Bancolombia');
+    button.type = 'button';
+    const info = element('p', 'message');
+    box.append(button, info);
+    function render(order) {
+      const remaining = Date.parse(order.expires) - Date.now();
+      if (!(remaining > 0)) {
+        orders.delete(intent.id);
+        box.replaceChildren(button, info);
+        info.textContent = 'QR vencido. Si ya pagaste, espera la confirmación antes de volver a transferir.';
+        return;
+      }
+      const image = element('img', 'payment-qr');
+      image.alt = 'QR Bancolombia para la referencia ' + intent.reference;
+      image.src = 'data:image/png;base64,' + order.png;
+      const expiry = new Date(order.expires).toLocaleString('es-CO', {timeZone:'America/Bogota'});
+      info.textContent = 'Válido hasta ' + expiry + ' (Colombia). Verifica el destinatario y el valor en tu banco.';
+      box.replaceChildren(image, info);
+      setTimeout(() => { if (box.isConnected && orders.get(intent.id) === order) render(order); },
+        Math.min(remaining + 100, 2147483647));
+    }
+    button.onclick = async () => {
+      button.disabled = true;
+      const session = token;
+      try {
+        const order = await request('/finance/bancolombia/intents/' + intent.id + '/qr', {method:'POST'});
+        if (session !== token || !box.isConnected) return;
+        orders.set(intent.id, order);
+        render(order);
+      } catch (error) { info.textContent = error.message; }
+      finally { button.disabled = false; }
+    };
+    if (orders.has(intent.id)) render(orders.get(intent.id));
+    return box;
+  }
 
   function preview(value) {
     qr = value;
@@ -132,10 +172,12 @@
     const current = ++revision;
     message.textContent = 'Consultando medios…';
     try {
-      const [rows, health] = await Promise.all([
-        request('/payment-channels?include_inactive=true'), request('/finance/processing-status')
+      const [rows, health, bank] = await Promise.all([
+        request('/payment-channels?include_inactive=true'), request('/finance/processing-status'), bankStatus()
       ]);
       if (current !== revision) return;
+      $('bank-qr-status').textContent = bank.available ? 'QR dinámico Bancolombia habilitado.'
+        : 'QR dinámico Bancolombia pendiente de habilitación comercial e integración técnica. Los QR cargados manualmente son estáticos.';
       const incoming = health.imap_status === 'paused_test_mode' ? 'Lectura bancaria pausada en pruebas'
         : !health.imap_polling ? 'Lectura bancaria inactiva'
         : health.bank_auth_configured ? 'Lectura bancaria activa' : 'Falta configurar la autenticación bancaria';
@@ -179,14 +221,19 @@
     const status = $('pay-status');
     status.textContent = 'Consultando pagos…';
     try {
-      const [channels, intents] = await Promise.all([request('/payment-channels'), request('/finance/payment-intents')]);
+      const [channels, intents, bank] = await Promise.all([request('/payment-channels'), request('/finance/payment-intents'), bankStatus()]);
       if (current !== revision) return;
       const pending = intents.filter(item => item.status === 'pending');
+      for (const id of orders.keys()) if (!pending.some(row => row.id === id)) orders.delete(id);
       const last = intents.filter(item => item.status === 'confirmed')
         .sort((a,b) => Date.parse(b.confirmed_at) - Date.parse(a.confirmed_at)).slice(0, 1);
-      $('pay-references').replaceChildren(...[...pending, ...last].map(reference));
+      $('pay-references').replaceChildren(...[...pending, ...last].map(intent => {
+        const card = reference(intent);
+        if (bank.available && intent.status === 'pending' && !intent.review_status) card.append(bankButton(intent));
+        return card;
+      }));
       $('tenant-channels').replaceChildren(...channels.map(row => method(row, false)));
-      status.textContent = !channels.length ? 'No hay medios publicados. Contacta a administración antes de pagar.'
+      status.textContent = bank.available ? 'El QR dinámico incluye el valor y la referencia de cada cobro.' : !channels.length ? 'No hay medios publicados. Contacta a administración antes de pagar.'
         : pending.length ? 'Incluye la referencia de tu obligación en la transferencia.' : 'No tienes referencias pendientes.';
       $('pay-mail').textContent = currentUser.delivery_preference === 'whatsapp'
         ? 'Preferencia de recibos: WhatsApp. Requiere la vinculación del número de la empresa.'
@@ -209,6 +256,7 @@
   window.addEventListener('ca:session-ready', event => configure(event.detail.profile));
   window.addEventListener('ca:session-ended', () => {
     revision++;
+    orders.clear();
     configure(null);
     closeEditor();
     for (const id of ['channel-list', 'tenant-channels', 'pay-references', 'pay-mail', 'pay-status', 'channel-status', 'channel-mail']) {

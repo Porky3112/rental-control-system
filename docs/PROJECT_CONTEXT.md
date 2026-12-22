@@ -1,5 +1,10 @@
 # Contexto del proyecto
 
+## QR Integrado Bancolombia pendiente de activación
+
+El comercio aún no tiene habilitado QR Integrado. Configuración informa el estado. Administración ve nombre, contrato y terminación del documento cuando existe. La referencia única distingue cobros del mismo inquilino. Se conserva el correo y el QR estático sin recargo adicional.
+
+
 ## 2026-12-22 — Presentación y documentos de cobro
 
 Configuración permite a los dos roles administrativos activar una plantilla PDF sin firmar por instalación. Contratos → Para firmar aplica la plantilla vigente al descargar. Se conservan el documento original automático y las versiones firmadas. En Pagar y Revisión de pagos se pueden adjuntar varios soportes de transferencia. Adjuntar no acredita el pago. El inicio y el menú lateral mantienen el azul de la aplicación e incluyen el crédito discreto de FNGO.

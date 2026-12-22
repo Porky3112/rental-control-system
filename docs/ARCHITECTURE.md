@@ -1,5 +1,10 @@
 # Arquitectura técnica
 
+## QR Integrado Bancolombia pendiente de activación
+
+El adaptador de app/routers/bank_qr.py está desconectado. Sus modelos son internos. La orden enlaza AuditEvent con PaymentIntent del inquilino por operación y comercio. Se compara referencia, COP, vigencia y valor. La transacción identifica reintentos en BankPaymentNotice. El adaptador debe autenticar al banco y verificar abono definitivo antes de conciliar. El documento solo ayuda a identificar al titular en revisión.
+
+
 ## 2026-12-22 — Presentación y documentos de cobro
 
 El router files usa permisos por rol y visibilidad del contrato o referencia. Las versiones de plantilla y los soportes se indexan en AuditEvent mediante identificadores generados en servidor. Un pago asociado a una declaración usa el mismo conjunto de soportes antes y después de la confirmación. La descarga para firma rellena los campos de texto PDF compatibles mediante pypdf sin alterar el archivo de origen. No cambia la emisión automática, el histórico ni la lógica financiera.

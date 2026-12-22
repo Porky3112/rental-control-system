@@ -504,6 +504,8 @@ async function refreshFinanceReview() {
     if (!intents.length) list.append(element('p', 'empty-state', 'No hay declaraciones pendientes.'));
     intents.forEach(intent => {
       const card=element('article','user-card');
+      const suffix = intent.document_suffix ? ' · Documento terminado en ' + intent.document_suffix : '';
+      if (intent.tenant_name) card.append(element('p','', intent.tenant_name + suffix + ' · Contrato #' + intent.contract_id));
       card.append(element('h4','',`${intent.property} · ${intent.reference}`),element('p','',`$ ${Number(intent.amount).toLocaleString('es-CO')} · ${intent.allocations.map(row=>`obligación #${row.obligation_id}: $${Number(row.amount).toLocaleString('es-CO')}`).join(' · ')}`));
       const date=document.createElement('input');date.type='datetime-local';const now=new Date();date.value=new Date(now.getTime()-now.getTimezoneOffset()*60000).toISOString().slice(0,16);date.setAttribute('aria-label','Fecha y hora del pago');
       const confirm=element('button','','Confirmar pago');confirm.type='button';confirm.addEventListener('click',async()=>{try{const result=await request(`/finance/payment-intents/${intent.id}/confirm`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({paid_at:new Date(date.value).toISOString()})});await refreshFinanceReview();await refreshObligations();message.textContent='Pago confirmado. ';const receipt=element('a','button secondary','Descargar recibo PDF');attachReceiptDownload(receipt,result.receipt,result.id);message.append(receipt);}catch(error){message.textContent=error.message;}});

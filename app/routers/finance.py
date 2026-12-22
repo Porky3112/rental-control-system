@@ -386,6 +386,13 @@ async def list_intents(
                                    .where(BankPaymentNotice.intent_id.in_(pending_ids))
                                    .order_by(BankPaymentNotice.id))
         reviews = {intent_id: status for intent_id, status in notices}
+    tenants = {}
+    if rows and user.role in {Role.ADMIN, Role.SUPER_ADMIN}:
+        people = await db.execute(select(User.id, User.full_name, User.identity_number)
+                                  .where(User.id.in_({row[0].tenant_id for row in rows})))
+        for uid, name, document in people:
+            tenants[uid] = {"tenant_name": name,
+                            "document_suffix": document[-4:] if document and len(document) > 4 else None}
     for intent, contract, prop in rows:
         allocations = (
             await db.scalars(
@@ -404,6 +411,7 @@ async def list_intents(
                 "amount": str(intent.amount),
                 "status": intent.status,
                 "review_status": reviews.get(intent.id),
+                **tenants.get(intent.tenant_id, {}),
                 "created_at": intent.created_at.isoformat(),
                 "confirmed_at": intent.confirmed_at.isoformat() if intent.confirmed_at else None,
                 "payment_id": intent.payment_id,

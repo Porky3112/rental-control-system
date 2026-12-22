@@ -1,5 +1,10 @@
 # Hoja de ruta
 
+## QR Integrado Bancolombia pendiente de activación
+
+Preparación interna probada con banco simulado. Integración abierta hasta obtener contrato técnico, habilitar comercio, implementar emisión y verificación de notificaciones y completar una prueba bancaria de extremo a extremo con recibo único.
+
+
 ## 2026-12-22 — Presentación y documentos de cobro
 
 Implementados diseño de acceso y navegación, filtros de cartera alineados, modelo PDF de empresa y carga múltiple de soportes. Pendiente que el cliente aclare la búsqueda de obligaciones para aprobación manual. Se conserva el flujo de aprobación previo. Continúan pendientes las validaciones externas de mensajería y conciliación.
