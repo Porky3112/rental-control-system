@@ -1,5 +1,9 @@
 # Historial de cambios y validación
 
+## Registro manual de pagos recibidos
+
+Revisión de pagos muestra el registro manual con búsqueda y adjuntos opcionales. Cambios en app/routers/{files,finance}.py, app/static/{index.html,app.js,layout.css}, tests/integration/test_phase3_finance_http.py y los cinco documentos de seguimiento. Suite protegida polish_workflows con Edge y PostgreSQL aislado: 1 passed, 126 deselected in 23.55s. Pago sin adjuntos, archivo inválido, permisos y dos PDF desde la web. Demo local reiniciada y formulario verificado. Sin migración ni despliegue de producción.
+
 ## Título en mayúsculas
 
 app/static/layout.css e index.html y documentos CHANGELOG, PROJECT_CONTEXT y ROADMAP. Vista estática en Edge a 1440 y 390 px sin desbordamiento de cabecera. Sin despliegue.

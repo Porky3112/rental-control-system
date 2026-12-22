@@ -155,6 +155,13 @@ async def list_proofs(kind: Kind, item_id: int, user: User = Depends(participant
 async def upload_proofs(kind: Kind, item_id: int, files: list[UploadFile],
                         user: User = Depends(participant), db: AsyncSession = Depends(get_db)):
     key = await proof_key(db, user, kind, item_id)
+    uploads = await validate_proofs(files)
+    stage_proofs(db, user, key, uploads)
+    await db.commit()
+    return {"count": len(uploads)}
+
+
+async def validate_proofs(files):
     if not 1 <= len(files) <= 5:
         raise HTTPException(422, "Selecciona entre uno y cinco comprobantes por carga.")
     uploads = []
@@ -173,6 +180,10 @@ async def upload_proofs(kind: Kind, item_id: int, files: list[UploadFile],
             except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
                 raise HTTPException(422, "Comprobante inválido. Usa PDF, JPG o PNG.")
         uploads.append((raw, ext))
+    return uploads
+
+
+def stage_proofs(db, user, key, uploads):
     folder = proof_folder(key)
     folder.mkdir(parents=True, exist_ok=True)
     for raw, ext in uploads:
@@ -180,8 +191,6 @@ async def upload_proofs(kind: Kind, item_id: int, files: list[UploadFile],
         (folder / name).write_bytes(raw)
         db.add(AuditEvent(actor_id=user.id, entity_type="payment_proof", entity_id=key,
                           action="payment.proof_uploaded", details={"file": name, "format": ext}))
-    await db.commit()
-    return {"count": len(uploads)}
 
 
 @router.get("/proofs/{kind}/{item_id}/{proof_id}")

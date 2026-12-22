@@ -1,5 +1,9 @@
 # Hoja de ruta
 
+## Registro manual de pagos recibidos
+
+Registro manual con comprobantes integrado y probado. Sigue pendiente la habilitación comercial del QR bancario.
+
 ## Título en mayúsculas
 
 Título con remates revisado en Edge. Sigue pendiente la habilitación bancaria.

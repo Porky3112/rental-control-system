@@ -4,7 +4,9 @@ from datetime import datetime, timezone
 from decimal import Decimal
 import os
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, Form, HTTPException, Query, UploadFile
+from pydantic import ValidationError
+from app.routers.files import stage_proofs, validate_proofs
 from sqlalchemy import Date, cast, func, literal, literal_column, select, union_all
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -690,6 +692,23 @@ async def allocate_legacy_payment(
 @router.post("/manual-payment")
 async def manual_payment(declaration: PaymentIntentCreate, confirmation: PaymentIntentConfirm,
                          db: AsyncSession = Depends(get_db), actor: User = Depends(admin)):
+    return await register_manual(db, actor, declaration, confirmation)
+
+
+@router.post("/manual-payment/with-proofs")
+async def manual_with_proofs(files: list[UploadFile], declaration: str = Form(...),
+                             confirmation: str = Form(...), db: AsyncSession = Depends(get_db),
+                             actor: User = Depends(admin)):
+    try:
+        data = PaymentIntentCreate.model_validate_json(declaration)
+        paid = PaymentIntentConfirm.model_validate_json(confirmation)
+    except ValidationError:
+        raise HTTPException(422, "Revisa la obligación, el importe y la fecha del pago.")
+    uploads = await validate_proofs(files)
+    return await register_manual(db, actor, data, paid, uploads)
+
+
+async def register_manual(db, actor, declaration, confirmation, uploads=()):
     if confirmation.paid_at > datetime.now(timezone.utc):
         raise HTTPException(422, "El pago no puede tener una fecha futura")
     contract = await db.get(Contract, declaration.contract_id)
@@ -697,6 +716,8 @@ async def manual_payment(declaration: PaymentIntentCreate, confirmation: Payment
         raise HTTPException(404, "Contrato no encontrado")
     tenant = await db.get(User, contract.tenant_id)
     intent = await create_payment_intent(db, data=declaration, tenant=tenant, manual_actor=actor)
+    if uploads:
+        stage_proofs(db, actor, f"intent-{intent.id}", uploads)
     payment = await confirm_payment_intent(db, intent=intent, paid_at=confirmation.paid_at,
                                            actor=actor, source="manual", external_id=f"intent-{intent.reference}")
     return {"id": payment.id, "receipt": f"/api/payments/{payment.id}/receipt"}

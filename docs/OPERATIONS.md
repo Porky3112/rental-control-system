@@ -1,5 +1,9 @@
 # Operación local, pruebas y datos
 
+## Registro manual de pagos recibidos
+
+En Revisión de pagos, buscar y seleccionar la obligación, ajustar el abono y la hora local, adjuntar opcionalmente hasta cinco PDF, JPG o PNG de 10 MB cada uno y confirmar solo dinero recibido. Para agregar archivos después, abrir los comprobantes del pago registrado.
+
 ## QR Integrado Bancolombia pendiente de activación
 
 Solicitar al gerente de cuenta QR Integrado, notificaciones por URL, condiciones de comisión, especificación técnica y entorno de pruebas. Sin adaptador, emisión y notificación devuelven 503. Antes de activar, implementar autenticación bancaria y verificación JWT según el banco, comprobar referencias y reintentos, vencimiento y coexistencia con IMAP en pruebas. No guardar secretos en Git.

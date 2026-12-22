@@ -1,5 +1,9 @@
 # Arquitectura técnica
 
+## Registro manual de pagos recibidos
+
+POST /api/finance/manual-payment/with-proofs recibe declaration y confirmation como campos JSON y files multipart. Valida antes de registrar. Los metadatos de adjuntos se relacionan con la declaración y se confirman junto con el pago. El sistema de archivos permanece fuera de la transacción SQL. Se conserva la ruta JSON sin adjuntos.
+
 ## QR Integrado Bancolombia pendiente de activación
 
 El adaptador de app/routers/bank_qr.py está desconectado. Sus modelos son internos. La orden enlaza AuditEvent con PaymentIntent del inquilino por operación y comercio. Se compara referencia, COP, vigencia y valor. La transacción identifica reintentos en BankPaymentNotice. El adaptador debe autenticar al banco y verificar abono definitivo antes de conciliar. El documento solo ayuda a identificar al titular en revisión.

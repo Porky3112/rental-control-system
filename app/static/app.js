@@ -357,10 +357,7 @@ async function refreshObligations() {
   try {
     financeObligations = await request('/finance/obligations');
     if (isAdmin()) {
-      $('manual-id').replaceChildren(new Option('Selecciona un cobro', ''), ...financeObligations
-        .filter(o => o.active_contract && Number(o.available_to_pay) > 0)
-        .map(o => new Option(o.property + ' · ' + o.tenant_name + ' · #' + o.contract_id + ' · ' + o.month + '/' + o.year + ' · $' + o.available_to_pay, o.id)));
-      $('manual-value').value = '';
+      renderManualOptions();
       refreshPortfolio();
     }
     if (!financeObligations.length) list.append(element('p', 'empty-state', 'Aún no hay obligaciones generadas.'));
@@ -1017,6 +1014,19 @@ $('property-form').addEventListener('submit', async event => {
 showApp();
 handleReportEmailVerification();
 
+function renderManualOptions() {
+  const query = $('manual-search').value.trim().toLowerCase();
+  const options = financeObligations
+    .filter(o => o.active_contract && Number(o.available_to_pay) > 0)
+    .map(o => new Option(o.property + ' · ' + o.tenant_name + ' · Contrato #' + o.contract_id +
+      ' · ' + o.month + '/' + o.year + ' · Obligación #' + o.id + ' · $' +
+      Number(o.available_to_pay).toLocaleString('es-CO'), o.id))
+    .filter(opt => opt.text.toLowerCase().includes(query));
+  $('manual-id').replaceChildren(new Option(options.length ? 'Selecciona un cobro' : 'Sin obligaciones disponibles', ''), ...options);
+  $('manual-value').value = '';
+  $('manual-value').removeAttribute('max');
+}
+$('manual-search').oninput = renderManualOptions;
 $('manual-id').onchange = () => {
   const item = financeObligations.find(o => String(o.id) === $('manual-id').value);
   $('manual-value').value = $('manual-value').max = item?.available_to_pay || '';
@@ -1030,13 +1040,26 @@ $('manual').onsubmit = async event => {
   const submit = event.submitter;
   submit.disabled = true;
   try {
-    const result = await request('/finance/manual-payment', {
-      method:'POST', headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({declaration:{contract_id:item.contract_id, allocations:[{obligation_id:item.id, amount}]},
-        confirmation:{paid_at:new Date($('manual-date').value).toISOString()}})
-    });
+    const files = Array.from($('manual-files').files);
+    if (files.length > 5 || files.some(file => file.size > 10485760)) {
+      status.textContent = 'Adjunta hasta 5 comprobantes de máximo 10 MB cada uno.';
+      return;
+    }
+    const payload = {
+      declaration:{contract_id:item.contract_id, allocations:[{obligation_id:item.id, amount}]},
+      confirmation:{paid_at:new Date($('manual-date').value).toISOString()}
+    };
+    const body = new FormData();
+    if (files.length) {
+      for (const [key, value] of Object.entries(payload)) body.append(key, JSON.stringify(value));
+      for (const file of files) body.append('files', file);
+    }
+    status.textContent = 'Registrando pago…';
+    const result = await request('/finance/manual-payment' + (files.length ? '/with-proofs' : ''),
+      files.length ? {method:'POST', body} :
+        {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)});
     $('manual').reset();
-    status.textContent = 'Pago registrado. ';
+    status.textContent = 'Pago registrado. ' + (files.length ? 'Comprobantes guardados: ' + files.length + '. ' : '');
     const receipt = element('a','button secondary','Descargar recibo PDF');
     attachReceiptDownload(receipt,result.receipt,result.id);
     status.append(receipt, proofPanel('payment', result.id));

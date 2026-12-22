@@ -1,5 +1,9 @@
 # Contexto del proyecto
 
+## Registro manual de pagos recibidos
+
+Administración registra pagos recibidos en Revisión de pagos. Se buscan obligaciones de contratos activos con saldo disponible. Admite abonos, saldo completo y comprobantes opcionales. Las referencias pendientes se confirman en su propia declaración.
+
 ## Título en mayúsculas
 
 La marca se presenta en mayúsculas con Rockwell en negrita o una fuente serif disponible en el dispositivo.

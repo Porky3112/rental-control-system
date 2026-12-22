@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Control de Alquileres</title>
   <link rel="stylesheet" href="/static/styles.css?v=panel3">
-  <link rel="stylesheet" href="/static/layout.css?v=panel5">
+  <link rel="stylesheet" href="/static/layout.css?v=pagos1">
 </head>
 <body>
   <main class="shell">
@@ -228,16 +228,21 @@
       </section>
       <section id="finance-review-module" class="panel" hidden>
         <div class="section-head"><h2>Revisión de pagos</h2><button id="finance-review-refresh" class="secondary" type="button">Actualizar</button></div>
-        <details><summary>Registrar pago manual sin referencia previa</summary>
-          <p>Solo para dinero ya recibido. Si hay una referencia pendiente, confirma esa declaración abajo.</p>
+        <section class="manual-payment"><h3>Registrar pago recibido</h3>
+          <p>Registra un pago en efectivo o una transferencia ya recibida. Puedes abonar una parte o el saldo completo. Si el pago ya tiene referencia, confirma la declaración pendiente más abajo.</p>
           <form id="manual" class="form-grid">
-            <label class="form-wide">Obligación con saldo disponible<select id="manual-id" required></select></label>
+            <label class="form-wide">Buscar obligación<input type="search" id="manual-search" placeholder="Propiedad, inquilino, contrato o periodo"></label>
+            <label class="form-wide">Obligaciones con saldo disponible<select id="manual-id" required></select></label>
             <label>Abono en COP<input id="manual-value" type="number" step="0.01" min="0.01" required></label>
             <label>Fecha y hora local del pago<input type="datetime-local" id="manual-date" required></label>
+            <label class="form-wide">Comprobantes de pago (opcional)
+              <input type="file" id="manual-files" multiple accept="application/pdf,image/jpeg,image/png">
+              <small>Hasta 5 archivos PDF, JPG o PNG de 10 MB cada uno.</small>
+            </label>
             <button>Registrar y generar recibo</button>
           </form>
           <div role="status" id="manual-result"></div>
-        </details>
+        </section>
         <label>Estado de avisos bancarios
           <select id="bank-notice-filter" aria-label="Estado de avisos bancarios">
             <option value="pending">Pendientes</option>
@@ -533,7 +538,7 @@
     <footer><div class="signature"><span><img src="/static/fngo.png" alt="FNGO"></span>Desarrollado por FNGO</div></footer>
   </main>
   <script src="/static/modules.js?v=panel3"></script>
-  <script src="/static/app.js?v=panel3"></script>
+  <script src="/static/app.js?v=pagos1"></script>
   <script src="/static/files.js?v=panel3"></script>
   <script src="/static/payment-channels.js?v=panel3"></script>
   <script src="/static/installation.js?v=panel3"></script>

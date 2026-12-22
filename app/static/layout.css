@@ -92,7 +92,12 @@ header p { color:#c0d6ed }
 #module-body .portfolio-filters { grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px; padding:18px; border:1px solid var(--line); background:#f6f9fc; border-radius:12px }
 .portfolio-filters input { height:44px; font-size:14px; font-weight:400; min-width:0 }
 .portfolio-filters label { min-width:0 }
-#template,.proof-panel { margin:16px 0; padding:16px; background:#f5f9fe; border:1px solid var(--line); border-radius:12px; min-width:0 }
+.manual-payment h3 { margin:0 }
+.manual-payment label { min-width:0 }
+.manual-payment select,.manual-payment input { max-width:100%; width:100% }
+.manual-payment small { display:block; margin-top:6px; color:var(--muted) }
+#manual-result:not(:empty) { margin-top:16px }
+.manual-payment,#template,.proof-panel { margin:16px 0; padding:16px; background:#f5f9fe; border:1px solid var(--line); border-radius:12px; min-width:0 }
 #template-actions,.proof-list { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px }
 .proof-panel summary { padding:0; font-size:14px }
 .proof-panel input { max-width:100% }

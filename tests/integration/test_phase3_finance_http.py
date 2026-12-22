@@ -1006,6 +1006,11 @@ def test_polish_workflows(tmp_path, monkeypatch):
         data = {"declaration": {"contract_id": cid, "allocations": [{"obligation_id": obs[0], "amount": "1000.00"}]},
                 "confirmation": {"paid_at": datetime.now(timezone.utc).isoformat()}}
         assert client.post(endpoint, headers=renter, json=data).status_code == 403
+        import json
+        fields = {key: json.dumps(value) for key, value in data.items()}
+        invalid = {"files": ("pago.pdf", b"invalid", "application/pdf")}
+        for actor, code in ((renter, 403), (manager, 422)):
+            assert client.post(endpoint + "/with-proofs", headers=actor, data=fields, files=invalid).status_code == code
         result = client.post(endpoint, headers=manager, json=data)
         assert result.status_code == 200, result.text
         assert client.get(result.json()["receipt"], headers=renter).content.startswith(b"%PDF")
@@ -1048,16 +1053,15 @@ def test_polish_workflows(tmp_path, monkeypatch):
                 assert page.locator("#portfolio-results").evaluate("e => e.scrollWidth <= e.clientWidth")
                 expect(page.locator("#portfolio-results tbody tr")).to_have_count(1)
                 page.click('[aria-controls="finance-review-module"]')
-                page.click("#finance-review-module details summary")
+                page.fill("#manual-search", prefix)
+                upload = {"name":"pago.pdf", "mimeType":"application/pdf", "buffer":buffer.getvalue()}
+                page.set_input_files("#manual-files", [upload, upload])
                 page.select_option("#manual-id", str(obs[1]))
                 page.fill("#manual-date", datetime.now().strftime("%Y-%m-%dT%H:%M"))
                 page.once("dialog", lambda dialog: dialog.accept())
                 page.click("#manual button")
                 expect(page.locator("#manual-result")).to_contain_text("Pago registrado", timeout=15000)
                 page.click("#manual-result summary")
-                upload = {"name":"pago.pdf", "mimeType":"application/pdf", "buffer":buffer.getvalue()}
-                page.set_input_files("#manual-result input", [upload, upload])
-                page.click("#manual-result button")
                 expect(page.locator("#manual-result .proof-list button")).to_have_count(2)
                 page.click('[aria-controls="expenses"]')
                 page.select_option("#expense-property", str(pid))
