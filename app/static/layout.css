@@ -89,6 +89,10 @@ header p { color:#c0d6ed }
 #module-body .stat:nth-child(2) strong { color:#10715a }
 #module-body .stat:nth-child(3) { background:#f5f8ff }
 #module-body .stat:nth-child(3) strong { color:#245fa0 }
+#module-body .user-filters { grid-template-columns:repeat(3,minmax(0,1fr)); padding:16px; border:1px solid var(--line); background:#f6f9fc; border-radius:12px }
+.user-filters label { min-width:0 }
+.user-filters :is(input,select) { width:100%; min-width:0; height:44px; font:inherit; font-weight:400 }
+@media(max-width:760px) { #module-body .user-filters { grid-template-columns:1fr } }
 #module-body .portfolio-filters { grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px; padding:18px; border:1px solid var(--line); background:#f6f9fc; border-radius:12px }
 .portfolio-filters input { height:44px; font-size:14px; font-weight:400; min-width:0 }
 .portfolio-filters label { min-width:0 }

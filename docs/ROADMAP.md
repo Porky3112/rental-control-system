@@ -1,5 +1,9 @@
 # Hoja de ruta
 
+## Filtros de usuarios
+
+Filtros verificados a 390 y 1280 px. Siguiente paso, revisión de Linux.
+
 ## Registro manual de pagos recibidos
 
 Registro manual con comprobantes integrado y probado. Sigue pendiente la habilitación comercial del QR bancario.

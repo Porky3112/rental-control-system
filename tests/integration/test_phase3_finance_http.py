@@ -1078,6 +1078,12 @@ def test_polish_workflows(tmp_path, monkeypatch):
                 page.click("#wa-pair")
                 expect(page.locator("#wa-state")).to_contain_text("pausada")
                 page.click('[aria-controls="user-module"]')
+                controls = page.locator(".user-filters input, .user-filters select")
+                for width in (390, 1280):
+                    page.set_viewport_size({"width": width, "height": 800})
+                    sizes = controls.evaluate_all("els => els.map(e => [e.offsetWidth,e.offsetHeight,e.offsetTop])")
+                    assert len(sizes) == 3 and all(abs(w-sizes[0][0]) <= 1 and h == 44 for w,h,_ in sizes)
+                    assert len({top for _,_,top in sizes}) == (1 if width > 760 else 3)
                 page.click("#new-user")
                 expect(page.locator("#user-phone")).to_be_visible()
                 expect(page.locator("#user-whatsapp")).to_have_attribute("required", "")

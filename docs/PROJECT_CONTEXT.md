@@ -1,5 +1,9 @@
 # Contexto del proyecto
 
+## Filtros de usuarios
+
+Buscar usuario, Rol y Estado tienen la misma anchura y 44 px de altura. En móvil se apilan.
+
 ## Registro manual de pagos recibidos
 
 Administración registra pagos recibidos en Revisión de pagos. Se buscan obligaciones de contratos activos con saldo disponible. Admite abonos, saldo completo y comprobantes opcionales. Las referencias pendientes se confirman en su propia declaración.
