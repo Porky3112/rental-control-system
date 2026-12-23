@@ -3,7 +3,9 @@ Description=Control de Alquileres API
 After=network.target postgresql.service
 [Service]
 User=alquileres
-Group=www-data
+Group=alquileres
+UMask=0077
+Environment=PATH=/usr/local/bin:/usr/bin:/bin
 WorkingDirectory=/opt/control-alquileres
 EnvironmentFile=/opt/control-alquileres/.env
 ExecStart=/opt/control-alquileres/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1

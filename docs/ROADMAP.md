@@ -1,5 +1,9 @@
 # Hoja de ruta
 
+## Preparación de servidor Linux
+
+Preparación Linux probada parcialmente en contenedores. Pendientes servidor elegido, ensayo completo de instalación, restauración, capacidad y habilitación bancaria.
+
 ## Filtros de usuarios
 
 Filtros verificados a 390 y 1280 px. Siguiente paso, revisión de Linux.

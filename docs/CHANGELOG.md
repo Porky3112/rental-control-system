@@ -1,5 +1,9 @@
 # Historial de cambios y validación
 
+## Preparación de servidor Linux
+
+Cambios en .gitattributes, deploy/{ubuntu-install.sh,control-alquileres.service,nginx.conf}, docs/SERVIDOR_LINUX.md y los cinco documentos de seguimiento. Imagen Linux Debian construida. Sin red pasaron bash -n, pip check, carga de API con 70 rutas OpenAPI, comprobación de contraseña sintética, sintaxis de server.mjs e importación de Baileys y qrcode en Node 24.24.0. nginx -t correcto. Sin migración, instalación completa de Ubuntu ni despliegue.
+
 ## Filtros de usuarios
 
 app/static/{index.html,layout.css}, tests/integration/test_phase3_finance_http.py y CHANGELOG, PROJECT_CONTEXT y ROADMAP. Suite protegida con Edge y PostgreSQL aislado, polish_workflows: 1 passed, 126 deselected in 26.30s. Sin despliegue.

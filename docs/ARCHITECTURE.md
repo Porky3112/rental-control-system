@@ -1,5 +1,9 @@
 # Arquitectura técnica
 
+## Preparación de servidor Linux
+
+Instalación nativa Linux con servicio de usuario y grupo alquileres, almacenamiento privado y Nginx con límite de 52 MiB por solicitud para cinco adjuntos. Se mantiene un único proceso.
+
 ## Registro manual de pagos recibidos
 
 POST /api/finance/manual-payment/with-proofs recibe declaration y confirmation como campos JSON y files multipart. Valida antes de registrar. Los metadatos de adjuntos se relacionan con la declaración y se confirman junto con el pago. El sistema de archivos permanece fuera de la transacción SQL. Se conserva la ruta JSON sin adjuntos.

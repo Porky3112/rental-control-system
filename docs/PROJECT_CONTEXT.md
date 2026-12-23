@@ -1,5 +1,9 @@
 # Contexto del proyecto
 
+## Preparación de servidor Linux
+
+Consultar [ficha de servidor](SERVIDOR_LINUX.md). Capacidad estimada para un VPS por empresa, sin prueba de carga.
+
 ## Filtros de usuarios
 
 Buscar usuario, Rol y Estado tienen la misma anchura y 44 px de altura. En móvil se apilan.

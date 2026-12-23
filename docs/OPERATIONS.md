@@ -1,5 +1,9 @@
 # Operación local, pruebas y datos
 
+## Preparación de servidor Linux
+
+Usar [requisitos e instalación](SERVIDOR_LINUX.md). El instalador prepara dependencias y registra la unidad sin arrancar la aplicación. No ejecutar sobre una instalación existente sin revisar permisos y respaldos.
+
 ## Registro manual de pagos recibidos
 
 En Revisión de pagos, buscar y seleccionar la obligación, ajustar el abono y la hora local, adjuntar opcionalmente hasta cinco PDF, JPG o PNG de 10 MB cada uno y confirmar solo dinero recibido. Para agregar archivos después, abrir los comprobantes del pago registrado.
