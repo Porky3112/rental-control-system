@@ -211,3 +211,7 @@ Configurar la misma dirección administrativa en `EMAIL_SMTP_USERNAME`/`EMAIL_FR
 ### Entrega de continuidad
 
 Se generó `deliverables/FASE3_CONTINUIDAD_20261214.zip`, instantánea completa de código con fuentes, pruebas, scripts y docs; se excluyeron `.env`, credenciales, datos, almacenamiento, respaldos, `.git` y entornos virtuales. El manifiesto documenta que es snapshot y contiene hash. Antes de producción, cada cliente deberá configurar su propia cuenta de correo y base.
+
+## 2026-12-29 UTC — Despliegue de validación
+
+Instalación privada c423bf0 en /opt/control-alquileres. Unidad control-alquileres habilitada con un proceso y Nginx en 8080 restringido por IP de destino Tailscale y rango de origen. HTTP dentro del túnel, sin TLS. PostgreSQL 16 por socket con autenticación peer en alquileres_validacion. Backend y PostgreSQL escuchan TCP solo en loopback. Python 3.12 con bcrypt<5, Node 24 y pnpm con lockfile. Revisar systemctl is-active control-alquileres, nginx -t y /health. Respaldo inicial vacío verificado con pg_restore -l, sin prueba de restauración. No se configuraron canales externos.

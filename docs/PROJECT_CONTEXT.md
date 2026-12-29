@@ -237,3 +237,7 @@ El metadato de `pyproject.toml` indica versión `1.0.0`, mientras `app/main.py` 
 ## Estado de publicación consolidada (14-12-2026)
 
 El usuario autorizó un commit universal para publicar el trabajo acumulado de Fase 2, PATCH 009/010 y Fase 3. El alcance incluye backend, frontend, migraciones, pruebas, scripts y documentación; excluye `.env`, respaldos, dumps, datos, almacenamiento local, entornos virtuales y ZIP históricos de validación. Se conserva el paquete de continuidad de Fase 3 con su hash. La evidencia de validación anotada es 118/118 en 22.28 s contra la base aislada; no se ejecutaron pruebas ni migraciones durante el cierre Git. No hay despliegue.
+
+## 2026-12-29 UTC — Despliegue de validación
+
+Versión c423bf0 activa para validación privada en Ubuntu con base independiente sin importación de clientes. Acceso por Tailscale, sin HTTPS ni integración bancaria dinámica. No se ha validado la operación real.

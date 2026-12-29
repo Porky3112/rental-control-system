@@ -339,3 +339,7 @@ Para cada cierre, registrar fecha, fase/parche, alcance terminado, pruebas y res
 - **Pruebas:** `scripts/run_patch009_integration.ps1` verificó contenedor, volumen y base aislada, leyó revisión `f6a2b8d4c901` y ejecutó **119 passed en 21.30 s**. Incluye nuevo caso que comprueba acuse posterior a persistencia y autorización del resumen HTTP. No hubo migración, conexión IMAP/SMTP ni envío externo. `compileall`, `node --check` y `git diff --check` pasan.
 - **Archivos:** `app/services/imap_worker.py`, `app/routers/finance.py`, `app/static/app.js`, `app/static/index.html`, `tests/integration/test_phase3_finance_http.py`, `tests/test_phase3_finance_frontend.py` y documentación de contexto/arquitectura/operación/hoja de ruta.
 - **Pendiente al comienzo del subbloque siguiente:** revisar panel autenticado en navegador. Polling y reintentos se validaron con servicio IMAP sintético local; sin conexión a buzones reales. Estado operativo persistente en PostgreSQL. Sin despliegue.
+
+## 2026-12-29 UTC — Despliegue de validación
+
+Se desplegó c423bf0 en Ubuntu 24.04 para validación privada. PostgreSQL 16 nuevo, respaldo inicial con índice legible y Alembic c63101b7a901 (head). nginx -t correcto. Desde Windows, HTML y JS accesibles y /health con aplicación y base ok. Login y /api/auth/me locales HTTP 200. Proxy desde loopback 403. Sin suite de integración ni validación visual autenticada. Solo cambian CHANGELOG, PROJECT_CONTEXT, ROADMAP y OPERATIONS en docs.

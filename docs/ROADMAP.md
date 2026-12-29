@@ -135,3 +135,7 @@ La instantánea de código está en `deliverables/FASE3_CONTINUIDAD_20261214.zip
 ## Continuidad Git y siguiente fase (14-12-2026)
 
 El trabajo pendiente que combina entregables de Fase 2 y Fase 3 se publicará mediante un único commit consolidado, autorizado por el usuario. Se conserva el handoff ZIP de Fase 3; secretos locales, respaldos, datos y paquetes históricos de validación quedan fuera del repositorio. Tras confirmar el push de la rama actual, el siguiente objetivo autorizado es iniciar Fase 4. No se ejecutaron pruebas ni operaciones de base de datos al preparar la publicación.
+
+## 2026-12-29 UTC — Despliegue de validación
+
+Siguiente paso tras desplegar c423bf0 en red privada: validar flujos web por rol y comprobantes con el cliente. Antes de producción definir HTTPS, copias externas, restauración y capacidad. QR dinámico aplazado.
